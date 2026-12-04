@@ -644,7 +644,7 @@ function vInbox() {
   let h = '';
   if (N.nU) h += `<div class="card needcard"><div class="nurow"><span>${N.nU === 1 ? 'عملية جديدة' : cnt(N.nU, 'op') + ' جديدة'} تحتاج نظرة</span><button class="btn p" data-action="flowResume">راجعها</button></div><div class="small muted">تطلع لك وحدة ورا الثانية: تصنيفها وأغراضها.</div></div>`;
   if (N.items.length) h += `<div class="card"><h2 class="soft">يحتاج قرارك <span class="cntpill">${N.items.length}</span></h2><div class="list inbox">${N.items.map(i => `<div class="it" style="cursor:default"><span class="dotw"></span><div class="m"><div class="t" style="font-weight:500">${i}</div></div></div>`).join('')}</div></div>`;
-  if (al.length) h += `<div class="card"><h2 class="soft">تنبيهات <span class="sp"></span><a data-action="go" data-view="alerts" class="hlink">إدارتها</a></h2><div class="list">${al.map(a => `<div class="it" data-action="alertOpen" data-id="${esc(a.id)}"><div class="m"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.body)}</div></div>${ico('chevL', 'chev')}</div>`).join('')}</div></div>`;
+  if (al.length) h += `<div class="card"><h2 class="soft">تنبيهات <span class="sp"></span><a data-action="go" data-view="alerts" class="hlink">إدارتها</a></h2><div class="list">${al.map(a => `<div class="it" data-action="alertOpen" data-id="${esc(a.id)}"><div class="m"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.body)}</div></div>${INFO_ALERTS.has(a.kind) ? ico('chevL', 'chev') : `<button class="btn sm" data-action="alertDismiss" data-id="${esc(a.id)}">أخفه</button>`}</div>`).join('')}</div>${al.some(a => INFO_ALERTS.has(a.kind)) ? `<div class="small muted" style="margin-top:6px">تنبيهات الارتفاع والتوقع تختفي أول ما تفتحها.</div>` : ''}</div>`;
   if (!h) h = `<div class="card empty">${icCircle({ color: PAL.green, icon: 'spark' })}<p><b>ما فيه شي ينتظرك</b><br><span class="muted">أي شي يحتاج قرارك يطلع هنا.</span></p></div>`;
   h += `<div class="linkrow card" data-action="go" data-view="reviewc">${ico('list')}<span>المراجعة بالتفصيل</span><span class="sp"></span>${ico('chevL', 'chev')}</div>`;
   return h;
@@ -3581,6 +3581,9 @@ const today0 = () => E.todayISO();
 const cachedFc = () => store().cached('fc:' + today0(), () => E.cycleForecast(store()));
 const cachedLiq = () => store().cached('liq:' + today0(), () => E.liquidity(store()));
 const cachedAlerts = () => store().cached('al:' + today0(), () => E.computeAlerts(store()));
+const INFO_ALERTS = new Set(['rise', 'forecast']); // 1.9.6: للمعلومة بس: تنخفى بعد ما تشوفها
+function markAlertSeen(id) { const st = store(); E.dismissAlert(st, id); const x = st.get('alertStates', id); if (x) { x.seen = true; st.put('alertStates', x); } }
+const alertSeen = (id) => { const x = store().get('alertStates', id); return !!(x && x.seen && x.dismissedAt); };
 function activeAlerts() { try { return cachedAlerts().filter(a => !a.hidden); } catch (e) { console.error(e); return []; } }
 function alertsBadge() { const n = activeAlerts().length; return n ? `<span class="cnt">${n}</span>` : ''; }
 // التتبع: أي رقم يفتح العمليات اللي كوّنته
@@ -4288,9 +4291,9 @@ function sheetGroup(id) {
 /* ---------- التنبيهات ---------- */
 function vAlerts() {
   const all = cachedAlerts(), act = all.filter(a => !a.hidden), hid = all.filter(a => a.hidden);
-  let h = `<div class="card"><h2>التنبيهات</h2><p class="small muted">تنحسب من بياناتك وقت العرض. «إخفاء» يخفي نفس التنبيه نهائيًا، و«ذكرني» يأجله. التنبيه الجديد (مثل تجاوز بعد 80%) يطلع لحاله.</p></div>`;
+  let h = `<div class="card"><h2>التنبيهات</h2><p class="small muted">تنحسب من بياناتك وقت العرض. «إخفاء» يخفي نفس التنبيه نهائيًا، و«ذكرني» يأجله. التنبيه الجديد (مثل تجاوز بعد 80%) يطلع لحاله. (1.9.6) تنبيه الارتفاع غير المعتاد وتنبيه التوقع يختفون أول ما تفتحهم، لباقي الدورة.</p></div>`;
   h += act.length ? act.map(a => `<div class="card al ${a.level}"><div data-action="alertOpen" data-id="${esc(a.id)}" style="cursor:pointer"><b>${esc(a.title)}</b><div class="small muted">${esc(a.body)}</div></div><div class="btns" style="margin-top:8px"><button class="btn" data-action="alertOpen" data-id="${esc(a.id)}">افتح</button><button class="btn" data-action="alertSnooze" data-id="${esc(a.id)}" data-d="1">ذكرني بكرة</button><button class="btn" data-action="alertSnooze" data-id="${esc(a.id)}" data-d="7">بعد أسبوع</button><button class="btn" data-action="alertDismiss" data-id="${esc(a.id)}">إخفاء</button></div></div>`).join('') : `<div class="card empty">ما فيه تنبيهات.</div>`;
-  if (hid.length) h += `<div class="card"><details><summary class="muted">مخفية أو مؤجلة (${hid.length})</summary><div class="list">${hid.map(a => `<div class="it" style="cursor:default"><div class="m"><div class="t">${esc(a.title)}</div><div class="s">${a.snoozed ? 'مؤجل' : 'مخفي'}</div></div><button class="btn" data-action="alertRestore" data-id="${esc(a.id)}">رجّعه</button></div>`).join('')}</div></details></div>`;
+  if (hid.length) h += `<div class="card"><details><summary class="muted">مخفية أو مؤجلة (${hid.length})</summary><div class="list">${hid.map(a => `<div class="it" style="cursor:default"><div class="m"><div class="t">${esc(a.title)}</div><div class="s">${a.snoozed ? 'مؤجل' : alertSeen(a.id) ? 'شفته' : 'مخفي'}</div></div><button class="btn" data-action="alertRestore" data-id="${esc(a.id)}">رجّعه</button></div>`).join('')}</div></details></div>`;
   return h;
 }
 
@@ -4356,7 +4359,7 @@ function methods150() {
   <h3 id="m-liq">الأرصدة والسيولة</h3><p>كل رصيد معروف ينحفظ في سجل (الرصيد، وقته، مصدره) وما ينمسح؛ حذف كشف يعلّم رصيده ملغى. رصيد رسالة الحساب الجاري يُستخدم إذا: الحساب معروف (مو مؤقت)، الرسالة انقرأت كاملة وما لها مراجعة، فيها كلمة «الرصيد»، لها وقت (من الرسالة أو وقت وصولها للاختصار)، وأحدث من رصيد الكشف. رسائل البطاقة الائتمانية ما يُؤخذ منها رصيد (المتاح مو سيولة). <b>السيولة القابلة للصرف</b> = الحسابات القابلة للصرف (الجاري والمحفظة تلقائيًا) + النقد − مستحق البطاقات − الأموال المحجوزة. رصيد الحساب = آخر سجل + العمليات بعده؛ مستحق البطاقة = آخر كشف + المشتريات بعده − السداد والاستردادات بعده. الادخار ما يدخل، والحساب غير المحدد يظهر «سيولة غير محددة»، والرصيد الدائن في البطاقة منفصل. السحب المستبعد ما يزيد النقد.</p>
   <h3 id="m-savings">فرص التوفير</h3><p>تدخل الأجزاء الكمالية والمؤهلة للتوفير بس، والتبرعات أبدًا. (1.7.0) الكمالي اللي ما حددت يدخل أو لا يطلع «X ريال غير محدد» مع «حدّدها». لكل تصنيف: الفعلي (أو التوقع لنهاية الدورة الحالية) − الطبيعي؛ الموجب فرصة، والسالب صفر وما يعوّض غيره. الطبيعي: 3 دورات مكتملة أو أكثر = وسيط آخر 3؛ دورتان = تقدير أولي بتحذير؛ دورة = مقارنة بس. سيناريوهات 10% و20% و30% منفصلة.</p>
   <h3 id="m-nec">الضروري والكمالي، السنوي، المقارنات</h3><p>الضرورة لكل جزء من الإنفاق بالسلسلة (أجزاء السحب بضرورة تصنيفها، والرسوم من 1.7.0 بضرورة عمليتها)، واللي ما له ضرورة «غير محدد» ما نخمّنه، ويطلع «X ريال غير محدد» مع «حدّدها»: قائمة التصنيفات اللي صرفها غير محدد في الفترة، وجنب كل وحدة أزرار سريعة (تنحفظ على التصنيف). السنوي من يناير لديسمبر. المقارنات: فترتين (الفرق والنسبة والمتوسط اليومي = الإجمالي ÷ أيام الفترة، وللفترة المفتوحة الأيام اللي مضت)، مدينتين (المجموع، العدد، متوسط العملية)، وعبر الفترات (أسبوع، شهر، دورة، والمتوسط من المكتملة). المسار مالي أو منتجات، ما ينخلطون؛ مسار المنتجات = الأغراض + غير المفصّل (نفس قاعدة تحليل المنتجات).</p>
-  <h3 id="m-alerts">التنبيهات</h3><p>مركز واحد، وكل تنبيه ينحسب من البيانات: حد صرف (80% أو نسبتك، و100%)، ميزانية مجموعة (1.8.0: مستمرة للمخفية، وتوقف للمنتهية)، التزام خلال 3 أيام، اشتراك محتمل للمراجعة، (1.7.1) التزام ينتظر اعتماد مبلغه، تغيّر سعر التزام، أكثر من دفعة لالتزام في نفس الدورة، ارتفاع غير معتاد (تصنيف حتى اليوم أكثر من 150% من وسيط نفس الأيام في آخر 3 دورات، وبفرق 100 ريال على الأقل)، توقع يتجاوز المعتاد (أكثر من 110% من وسيط آخر 3 دورات، وبفرق 200)، وسيولة أقل من الالتزامات القادمة اللي ما لها حجز. «إخفاء» و«ذكرني» ينحفظون بمفتاح التنبيه، فما يتكرر.</p>
+  <h3 id="m-alerts">التنبيهات</h3><p>مركز واحد، وكل تنبيه ينحسب من البيانات: حد صرف (80% أو نسبتك، و100%)، ميزانية مجموعة (1.8.0: مستمرة للمخفية، وتوقف للمنتهية)، التزام خلال 3 أيام، اشتراك محتمل للمراجعة، (1.7.1) التزام ينتظر اعتماد مبلغه، تغيّر سعر التزام، أكثر من دفعة لالتزام في نفس الدورة، ارتفاع غير معتاد (تصنيف حتى اليوم أكثر من 150% من وسيط نفس الأيام في آخر 3 دورات، وبفرق 100 ريال على الأقل)، توقع يتجاوز المعتاد (أكثر من 110% من وسيط آخر 3 دورات، وبفرق 200)، وسيولة أقل من الالتزامات القادمة اللي ما لها حجز. «إخفاء» و«ذكرني» ينحفظون بمفتاح التنبيه، فما يتكرر.</p><p><b>(1.9.6) التنبيه اللي شفته</b>: تنبيه «ارتفاع غير معتاد» و«التوقع يتجاوز صرفك المعتاد» للمعلومة بس، فأول ما تفتحه ينخفى لباقي الدورة (التنبيه مربوط بالدورة، وبالتصنيف للارتفاع). لو صار ارتفاع في تصنيف ثاني أو في دورة جاية يطلع تنبيه جديد. التنبيهات اللي تحتاج قرار تبقى لين تحلها، أو تضغط «أخفه» جنبها في «يحتاج منك». المخفي تلقاه في «التنبيهات» ← «مخفية أو مؤجلة» بعلامة «شفته» أو «مخفي»، وترجّعه بضغطة.</p>
   <h3 id="m-trace">التتبع</h3><p>كل رقم في التحليل ينضغط ويفتح العمليات (أو الأغراض) اللي كوّنته، وأرقام التوقع تعرض مكوناتها.</p>`;
 }
 
@@ -4480,6 +4483,8 @@ Object.assign(A, {
   alertOpen: (el) => {
     const a = cachedAlerts().find(x => x.id === el.dataset.id); if (!a) return;
     const k = a.kind, ref = a.ref || {};
+    // 1.9.6: تنبيه المعلومة (ارتفاع غير معتاد، التوقع فوق المعتاد) يختفي أول ما تفتحه، لباقي الدورة. يرجع من «التنبيهات» ← «مخفية أو مؤجلة»
+    if (INFO_ALERTS.has(k) && !a.hidden) { markAlertSeen(a.id); persist(null, { noStep: true }); }
     if (k === 'limit') return go('limits');
     if (k === 'group') { S.groupId = ref.groupId; return go('group'); }
     if (k === 'due' || k === 'recurring') return go('commitments');
@@ -4489,7 +4494,7 @@ Object.assign(A, {
     if (k === 'commitPrice' || k === 'commitApprove' || k === 'commitMulti') { go('commitments'); return sheetCommit(ref.commitKey); } // 1.7.1
     if (k === 'periodCity') return go('ignore');
   },
-  alertDismiss: async (el) => { E.dismissAlert(store(), el.dataset.id); await persist(null, { noStep: true }); render(); },
+  alertDismiss: async (el) => { E.dismissAlert(store(), el.dataset.id); await persist(null, { noStep: true }); render(); toast('انخفى. ترجعه من «التنبيهات» ← «مخفية أو مؤجلة»'); },
   alertSnooze: async (el) => { E.snoozeAlert(store(), el.dataset.id, Number(el.dataset.d) || 1); await persist(null, { noStep: true }); render(); toast('يرجع يذكرك بعد ' + (el.dataset.d === '7' ? 'أسبوع' : 'يوم')); },
   alertRestore: async (el) => { E.restoreAlert(store(), el.dataset.id); await persist(null, { noStep: true }); render(); },
 });
