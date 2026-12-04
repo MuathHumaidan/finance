@@ -725,7 +725,7 @@ function cardNow(store, a) {
 }
 function liquidity(store, today) {
   today = today || todayISO();
-  const accs = store.all('accounts').filter(a => a.isMine !== false && a.active !== false);
+  const accs = store.all('accounts').filter(a => a.isMine !== false && a.active !== false && a.type !== 'none'); // 1.8.9: «بدون حساب» ما له رصيد
   const out = { spendable: [], savings: [], excluded: [], unknown: [], cards: [], cardCredit: [], unknownCards: [], cash: 0, cashAccountId: null, cashIncluded: true };
   const stale = (snap) => snap ? daysBetween(String(snap.asOf).slice(0, 10), today) > 7 : false;
   accs.forEach(a => {

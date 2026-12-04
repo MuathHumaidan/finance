@@ -337,6 +337,9 @@ function parseGeneric(text, W) {
   else if (out.family === 'sms_transfer_in' || out.family === 'salary') out.counterpartyName = labeled(t, W.labels.l_sender);
   else out.merchantRaw = labeled(t, W.labels.l_merchant) || (out.family === 'sms_purchase' || out.family === 'sms_refund' ? labeled(t, W.labels.l_merchant2) : null);
   if (out.family === 'sms_transfer_out' && !out.beneficiaryLast4) { const bl = t.match(/(?:إلى|الى|to)[^\n]{0,40}?[*•x]+\s?(\d{4})/i); if (bl) out.beneficiaryLast4 = bl[1]; } // نفس 1.6.0
+  // 1.8.9: «لـ فلان» وبعده (في نفس السطر أو اللي بعده) «لحساب *1234» = حساب المستفيد، مو حسابك
+  if (out.family === 'sms_transfer_out' && !out.beneficiaryLast4) { const bl = t.match(/(?:^|\s)لـ\s*[^\n*•]{1,60}?\s*(?:لل?|إلى\s*|الى\s*)?حساب\s*[:：]?\s*[*•xX]+\s?(\d{4})(?!\d)/); if (bl) out.beneficiaryLast4 = bl[1]; }
+  if (out.family === 'sms_transfer_out' && out.beneficiaryLast4 && out.accountLast4 === out.beneficiaryLast4) delete out.accountLast4;
   if (!out.grossAmount) out.missing.push('amount');
   if (!out.direction) out.missing.push('direction');
   out.ok = out.missing.length === 0;
@@ -346,7 +349,8 @@ function parseGeneric(text, W) {
 /* ---------- تعلّم صيغة من مثال ----------
    لكل حقل نحفظ السياق قبله وبعده (داخل نفس السطر) بدل Regex جامد، ومعه رقم السطر كبديل.
    الأرقام داخل السياق تُعامل كشكل (أي رقم يطابق أي رقم) لأنها تتغير من رسالة لرسالة. */
-const FIELD_TYPE = { amount: 'number', balance: 'number', fee: 'number', cardLast4: 'last4', accountLast4: 'last4', merchant: 'text', beneficiary: 'text', counterparty: 'text', date: 'date', time: 'time', method: 'text' };
+// 1.8.9: benLast4 = آخر 4 لحساب الطرف الثاني في الحوالة (المستفيد في الصادرة، والمرسل في الواردة)، مو حسابك
+const FIELD_TYPE = { amount: 'number', balance: 'number', fee: 'number', cardLast4: 'last4', accountLast4: 'last4', benLast4: 'last4', merchant: 'text', beneficiary: 'text', counterparty: 'text', date: 'date', time: 'time', method: 'text' };
 /* التاريخ والوقت ووسيلة الدفع (اختيارية في التعليم، مثل «مصروفي").
    التاريخ الملتبس (مثل 05/09/26) يختار المستخدم ترتيبه مرة وحدة وينحفظ مع الصيغة. */
 const MON = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -671,7 +675,7 @@ function applyFormat(tpl, text, W) {
     if (v == null) { out.missing.push(k); return; }
     out.via[k] = 'format';
     if (k === 'amount') out.grossAmount = v; else if (k === 'balance') out.balanceAfter = v; else if (k === 'fee') out.feeAmount = v;
-    else if (k === 'cardLast4') out.instrumentLast4 = v; else if (k === 'accountLast4') out.accountLast4 = v;
+    else if (k === 'cardLast4') out.instrumentLast4 = v; else if (k === 'accountLast4') out.accountLast4 = v; else if (k === 'benLast4') out.beneficiaryLast4 = v;
     else if (k === 'merchant') out.merchantRaw = v; else if (k === 'beneficiary') out.beneficiaryRaw = v; else if (k === 'counterparty') out.counterpartyName = v;
     else if (k === 'date') out.transactionDate = v;
     else if (k === 'time') out.time = v;
@@ -742,6 +746,7 @@ function suggestSpans(text, info) {
   loc('amount', info.amountRead != null ? info.amountRead : info.grossAmount);
   if (info.feeAmount) loc('fee', info.feeAmount);
   if (info.balanceAfter != null) loc('balance', info.balanceAfter);
+  if (info.family === 'sms_transfer_out' || info.family === 'sms_transfer_in') loc('benLast4', info.beneficiaryLast4); // 1.8.9: قبل حسابك، عشان رقم المستفيد ما ينحسب لك
   loc('cardLast4', info.instrumentLast4); loc('accountLast4', info.accountLast4);
   const nameKey = info.family === 'sms_transfer_out' ? 'beneficiary' : (info.family === 'sms_transfer_in' || info.family === 'salary') ? 'counterparty' : 'merchant';
   const nameVal = nameKey === 'beneficiary' ? info.beneficiaryRaw : nameKey === 'counterparty' ? info.counterpartyName : info.merchantRaw;

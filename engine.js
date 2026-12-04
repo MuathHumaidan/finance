@@ -1011,6 +1011,12 @@ async function buildTx(store, plan, H, acc, info, line, sourceType, recordId) {
           ben.linkedAccountId = own.id;
         }
         plan.newBeneficiaries.set(ben.id, ben);
+      } else if (!ben && info.beneficiaryLast4 && info.beneficiaryRaw) {
+        // 1.8.9: رقم مخفي (آخر 4 بس) مع اسم: يتسجل مستفيد بالاسم بالضبط وآخر 4، عشان تصنيفه يتذكر لحوالاته الجاية (لا مطابقة تقريبية للأسماء)
+        const mine = matchesOwner(info.beneficiaryRaw, settings.ownerAliases);
+        const own = mine ? store.all('accounts').filter(a => a.last4 === info.beneficiaryLast4 && !a.autoCreated && a.type !== 'cash' && !isNoAcc(a)) : [];
+        ben = { id: uid(), name: info.beneficiaryRaw, aliases: [], bank: null, accountFingerprint: null, numFingerprint: null, accountLast4: info.beneficiaryLast4, categoryId: null, subcategoryId: null, isMyAccount: mine, linkedAccountId: own.length === 1 ? own[0].id : null, defaultTransferType: null, notes: '', byLast4: true, _new: true };
+        plan.newBeneficiaries.set(ben.id, ben);
       }
       if (ben) { tx.beneficiaryId = ben.id; tx.beneficiaryLast4 = ben.accountLast4 || tx.beneficiaryLast4; applyBeneficiaryClassification(tx, ben); }
       else if (info.beneficiaryRaw && matchesOwner(info.beneficiaryRaw, settings.ownerAliases)) { tx.transactionType = 'InternalTransfer'; tx.classificationStatus = 'confirmed'; tx.transferLinkStatus = 'one_sided'; }
@@ -1019,6 +1025,7 @@ async function buildTx(store, plan, H, acc, info, line, sourceType, recordId) {
     }
     case 'sms_transfer_in': {
       tx.beneficiaryRaw = info.counterpartyName || null; tx.paymentMethod = tx.paymentMethod || 'Bank Transfer';
+      if (info.beneficiaryLast4) tx.beneficiaryLast4 = info.beneficiaryLast4; // 1.8.9: آخر 4 لحساب المرسل (من الصيغة)
       if (info.counterpartyName && matchesOwner(info.counterpartyName, settings.ownerAliases)) { tx.transactionType = 'InternalTransfer'; tx.classificationStatus = 'confirmed'; tx.transferLinkStatus = 'one_sided'; }
       else { tx.transactionType = 'Unknown'; tx.classificationStatus = 'unclassified'; }
       break;
@@ -1273,12 +1280,12 @@ function scorePair(store, a, b, planInstruments, alias) {
   const da = a.transactionDate || a.postingDate, db = b.transactionDate || b.postingDate;
   const dd = Math.abs(daysBetween(da, db));
   if (dd > 3) return null;
-  const accA = (alias && alias.get(a.accountId)) || a.accountId, accB = (alias && alias.get(b.accountId)) || b.accountId;
+  const accA = accCmp(a.accountId, alias), accB = accCmp(b.accountId, alias); // 1.8.9: «بدون حساب» يطابق أي حساب
   const aliased = accA !== a.accountId || accB !== b.accountId;
   if (accA && accB && accA !== accB) return null;
   let ia = instrumentKey(store, a, planInstruments), ib = instrumentKey(store, b, planInstruments);
   if (aliased) { // البطاقة المؤقتة: نقارن آخر 4 أرقام بس (وأدوات الكشف الجديدة من خطته)
-    const pi = alias.planInstruments;
+    const pi = alias && alias.planInstruments; // 1.8.9: «بدون حساب» يوصل هنا بدون alias (رسالة، يدوي، المحذوفة)
     if (!ia && pi) ia = instrumentKey(store, a, pi); if (!ib && pi) ib = instrumentKey(store, b, pi);
     ia = ia && ia.split(':')[1]; ib = ib && ib.split(':')[1];
   }
@@ -1515,6 +1522,7 @@ function commitImport(store, plan, decisions) {
   if (acc && bc.closing != null && plan.endDate) addSnapshot(store, { accountId: acc.id, balance: bc.closing, asOf: plan.endDate, source: 'statement', kind: plan.kind === 'credit_card' ? (bc.closing >= 0 ? 'due' : 'credit') : 'balance', importId: imp.id });
   pairTransfers(store);
   absorbAutoAccounts(store, new Set(plan.accountAlias ? plan.accountAlias.keys() : []));
+  dropEmptyAuto(store, NO_ACC); // 1.8.9: العمليات اللي بدون حساب واندمجت مع الكشف أخذت حسابه
   sweepPeriods(store); // 1.7.0: العمليات الجديدة داخل «الفترات» تاخذ مدينتها ومجموعتها
   store.touch();
   return { created, merged, held, restored, keptDeleted, importId: imp.id, idRemap, skippedFuture };
@@ -1797,7 +1805,7 @@ function guessSmsInfo(store, text, sender, receivedDate, W) {
   const g = R.parseGeneric(t, W);
   if (partial) {
     // قالب متعلّم انطبق جزئيًا: نكمّل الناقص من القراءة العامة
-    const fill = { amount: 'grossAmount', merchant: 'merchantRaw', beneficiary: 'beneficiaryRaw', counterparty: 'counterpartyName', cardLast4: 'instrumentLast4', accountLast4: 'accountLast4', balance: 'balanceAfter', fee: 'feeAmount', date: 'transactionDate', time: 'time' };
+    const fill = { amount: 'grossAmount', merchant: 'merchantRaw', beneficiary: 'beneficiaryRaw', counterparty: 'counterpartyName', cardLast4: 'instrumentLast4', accountLast4: 'accountLast4', benLast4: 'beneficiaryLast4', balance: 'balanceAfter', fee: 'feeAmount', date: 'transactionDate', time: 'time' };
     const out = Object.assign({}, partial);
     partial.missing.forEach(k => { const f = fill[k]; if (f && g[f] != null && out[f] == null) out[f] = g[f]; });
     ['transactionDate', 'time', 'reference', 'iban', 'beneficiaryLast4', 'foreignAmount', 'foreignCurrency'].forEach(k => { if (out[k] == null && g[k] != null) out[k] = g[k]; });
@@ -1820,7 +1828,8 @@ function formatFieldsFor(family) {
   const base = ['amount'];
   if (family === 'sms_transfer_out') base.push('beneficiary'); else if (family === 'sms_transfer_in' || family === 'salary') base.push('counterparty'); else if (!['sms_cash_withdrawal', 'sms_cash_deposit', 'card_payment'].includes(family)) base.push('merchant');
   const extra = ['sms_transfer_out', 'sms_transfer_in', 'salary', 'sms_cash_withdrawal', 'sms_cash_deposit'].includes(family) ? [] : ['method'];
-  return base.concat(['cardLast4', 'accountLast4', 'balance', 'fee', 'date', 'time'], extra);
+  const ben = family === 'sms_transfer_out' || family === 'sms_transfer_in' ? ['benLast4'] : []; // 1.8.9: حساب الطرف الثاني في الحوالة
+  return base.concat(ben, ['cardLast4', 'accountLast4', 'balance', 'fee', 'date', 'time'], extra);
 }
 function smsFamilyOf(g, m) {
   for (let f of [m && m.readAs && m.readAs.family, g && g.family]) { if (!f) continue; f = FAMILY_MAP[f] || f; if (FAMILY_DIR[f]) return f; }
@@ -1968,8 +1977,11 @@ function formatImpact(store, t) {
     // التاريخ: إذا الصيغة تحدد التاريخ وتعطي تاريخ غير تاريخ العملية (وأنت ما حددته بيدك، والعملية مو من كشف)
     const nd = limited ? null : formatDateOf(m, info);
     if (nd && !m.userDate && tx.dateSource !== 'user' && nd.date !== tx.transactionDate) { eff = eff.concat('date'); B.date = nd.date; }
+    // 1.8.9: الحساب. لو القراءة الجديدة تعطي حساب غير حساب العملية (أو ما فيها رقم حسابك أبدًا) يطلع «الحساب يتغير»
+    const acc = limited ? null : formatAccountOf(store, m, tx, info);
+    if (acc) eff = eff.concat('account');
     if (!eff.length) return;
-    out.changes.push({ messageId: m.id, txId: tx.id, date: d, newDate: nd && eff.includes('date') ? nd : null, oldDate: tx.transactionDate, before: A || { family: null, type: '—', amount: tx.grossAmount, name: tx.merchantRaw || tx.beneficiaryRaw || tx.counterpartyName || null, method: tx.paymentMethod || null, balance: tx.balanceAfter == null ? null : tx.balanceAfter, fee: tx.feeAmount || null }, after: B, fields: eff, limited, amountConflict, curAmount: tx.grossAmount });
+    out.changes.push({ acc, messageId: m.id, txId: tx.id, date: d, newDate: nd && eff.includes('date') ? nd : null, oldDate: tx.transactionDate, before: A || { family: null, type: '—', amount: tx.grossAmount, name: tx.merchantRaw || tx.beneficiaryRaw || tx.counterpartyName || null, method: tx.paymentMethod || null, balance: tx.balanceAfter == null ? null : tx.balanceAfter, fee: tx.feeAmount || null }, after: B, fields: eff, limited, amountConflict, curAmount: tx.grossAmount });
   });
   out.amountChanges = out.changes.filter(c => c.fields.includes('amount')).length; // 1.8.1: هذي ما تتعدل بالجملة: تحددها بيدك
   const ds = out.changes.concat(out.infoToTx).map(x => x.date).filter(Boolean).sort();
@@ -1977,6 +1989,58 @@ function formatImpact(store, t) {
   const byDate = (x, y) => String(y.date).localeCompare(String(x.date));
   out.changes.sort(byDate); out.infoToTx.sort(byDate);
   return out;
+}
+// 1.8.9: حساب الرسالة بالقراءة الجديدة مقابل حساب العملية الحالي. null = ما يتغير
+// {from, fromName, to: معرّف الحساب | null, toName, auto: {last4, card} (حساب مؤقت جديد برقمها) , ask: true (ما فيها رقم حسابك: تختار أنت)}
+// الحساب اللي اخترته بيدك (لهالرسالة أو للعملية) و«بدون حساب» ما يتغيرون من الصيغة
+function formatAccountOf(store, m, tx, info) {
+  if (m.forcedAccountId || tx.accountSource === 'user' || isNoAcc(tx.accountId)) return null;
+  const cur = store.get('accounts', tx.accountId); if (cur && cur.type === 'cash') return null;
+  const base = { from: tx.accountId, fromName: cur ? cur.name : null };
+  const payAcc = info.family === 'card_payment' && !!info.accountLast4 && info.accountLast4 !== info.instrumentLast4;
+  const l4 = payAcc ? info.accountLast4 : (info.instrumentLast4 || info.accountLast4);
+  // القراءة الجديدة ما فيها رقم حسابك: يتغير بس لو العملية على حساب انضاف تلقائي (يعني انضاف من رقم كان يُقرأ حسابك وما عاد يُقرأ)،
+  // أو على حساب رقمه صار في القراءة الجديدة «حساب المستفيد/المرسل».
+  // الحساب اللي جا بقاعدة بدون رقم (مثل «حساب جاري واحد») ما تغيّره الصيغة، حتى لو تغيّرت حساباتك بعدين
+  const ins = tx.instrumentId ? store.get('instruments', tx.instrumentId) : null, b4 = info.beneficiaryLast4 || null;
+  const nowBen = !!b4 && ((cur && cur.last4 === b4) || (ins && ins.last4 === b4)); // رقم حسابها صار يُقرأ رقم المستفيد (أو المرسل)
+  if (!l4 && !(cur && cur.autoCreated) && !nowBen) return null;
+  const a = resolveSmsAccount(store, null, info, m.ids || [], null);
+  if (a) return a.id === tx.accountId ? null : Object.assign(base, { to: a.id, toName: a.name });
+  if (l4) {
+    const ex = store.all('accounts').find(x => x.autoCreated && x.last4 === l4);
+    if (ex) return ex.id === tx.accountId ? null : Object.assign(base, { to: ex.id, toName: ex.name });
+    const card = !payAcc && !!info.instrumentLast4;
+    return Object.assign(base, { to: null, toName: (card ? 'بطاقة …' : 'حساب …') + l4, auto: { last4: l4, card } });
+  }
+  return Object.assign(base, { to: null, toName: null, ask: true });
+}
+// تطبيق تغيير الحساب من الصيغة على عملية: الحساب الجديد (أو اللي اخترته لها، وإلا «بدون حساب»)
+function applyFormatAccount(store, c, chosen, text) {
+  const tx = store.get('transactions', c.txId); if (!tx || !c.acc) return null;
+  let to = c.acc.to;
+  if (c.acc.ask) to = chosen && store.get('accounts', chosen) && store.get('accounts', chosen).type !== 'cash' ? chosen : NO_ACC;
+  else if (c.acc.auto) {
+    const plan = { newAccounts: new Map(), newInstruments: new Map() }, H = planHelpers(store, plan);
+    const acc = autoAccountFor(store, plan, H, c.acc.auto.card ? { instrumentLast4: c.acc.auto.last4 } : { accountLast4: c.acc.auto.last4 }, text || '');
+    if (!acc) return null;
+    H.ensureInstrument(acc.id, c.acc.auto.card ? 'card' : 'account', acc.last4, 'unknown');
+    plan.newAccounts.forEach(a => store.put('accounts', a)); plan.newInstruments.forEach(i => store.put('instruments', i));
+    to = acc.id;
+  }
+  if (!to || to === tx.accountId) return null;
+  if (c.acc.ask) { const m = store.get('messages', c.messageId); if (m) { m.forcedAccountId = to; store.put('messages', m); } }
+  const r = moveTxAccount(store, tx.id, to, { source: 'format' });
+  if (r.error) return null;
+  // التكرار في الحساب الجديد: الدليل القوي يندمج (مثل الكشف)، والضعيف يطلع لك في «المراجعة»
+  const live = store.get('transactions', tx.id);
+  if (live && !isNoAcc(to)) {
+    const cands = moveCandidates(store, live, to);
+    const top = cands[0], strong = top && (top.decisive || top.score >= 90) && !(cands[1] && (cands[1].decisive || cands[1].score >= 90));
+    if (strong) absorbPair(store, store.get('transactions', top.id), live, top);
+    else if (cands.length) store.put('reviews', { id: uid(), kind: 'move_dup', status: 'open', createdAt: new Date().toISOString(), txId: live.id, candidates: cands.map(x => x.id), score: top.score });
+  }
+  return to;
 }
 // scope: {mode: 'future'} = الرسائل الجاية بس · {mode: 'all'} = وكل السابقة · {mode: 'from', from} = والسابقة من تاريخ
 // 1.8.0: {mode: 'ids', ids: [معرّف رسالة]} = اللي اخترتها بيدك من «الرسائل السابقة» بس، والباقي يبقى مثل ما هو
@@ -1998,8 +2062,10 @@ async function applyFormatScope(store, id, scope) {
     if (!explicit && c.fields.includes('amount')) { out.amountLeft++; continue; }
     const W = smsWordsFor(store, m.text, m.receivedAt, null, bankOf(store, m.sender)).W;
     const amt0 = (store.get('transactions', c.txId) || {}).grossAmount;
-    const done = await correctTxFromMessage(store, c.txId, c.messageId, W, { amountReview: explicit });
+    const onlyAcc = c.fields.length === 1 && c.fields[0] === 'account';
+    const done = onlyAcc ? true : await correctTxFromMessage(store, c.txId, c.messageId, W, { amountReview: explicit });
     if (done === 'conflict') out.conflicts++;
+    if (done && done !== 'conflict' && c.fields.includes('account') && applyFormatAccount(store, c, (scope.accounts || {})[c.messageId], m.text)) out.accounts = (out.accounts || 0) + 1;
     if (done && done !== 'conflict' || (done === 'conflict' && c.fields.length > 1)) {
       out.corrected++;
       if (!c.limited && amt0 != null && cents((store.get('transactions', c.txId) || {}).grossAmount) !== cents(amt0)) out.amounts++;
@@ -2657,6 +2723,7 @@ function takeParty(store, ex, tx) {
 // ضم مصدر جديد لعملية موجودة: يعبّي الناقص بس، وما يغيّر قيمة موجودة
 function mergeFill(store, ex, tx, score) {
   const exBook = bookOnly(ex);
+  if (isNoAcc(ex.accountId) && tx.accountId && !isNoAcc(tx.accountId)) { ex.accountId = tx.accountId; ex.instrumentId = tx.instrumentId || null; repointPartners(store, ex, NO_ACC, tx.accountId); } // 1.8.9: بدون حساب ← حساب الكشف أو الرسالة
   ex.sourceLinks = (ex.sourceLinks || []).concat(tx.sourceLinks || []);
   if (fillRealDate(ex, tx, exBook)) dropStalePeriodMarks(store, ex);
   if (!hasFees(ex) && hasFees(tx) && cents(ex.grossAmount) === cents(tx.grossAmount)) { // الموجودة ما ذكرت رسوم، والجديدة فصّلتها (نفس الإجمالي)
@@ -2716,7 +2783,7 @@ function findNearMatches(store, newTxs, ctx, usedNew, usedEx) {
       const db = b.transactionDate || b.postingDate; if (!db) return;
       const dd = Math.abs(daysBetween(da, db)); if (dd > 3) return;
       if (a.time && b.time && Math.abs(minutesOf(da, a.time) - minutesOf(db, b.time)) > 60) return; // وقت في الطرفين وفرقه أكثر من ساعة = عمليتين (نفس قاعدة المطابقة)
-      const accA = (alias && alias.get(a.accountId)) || a.accountId, accB = (alias && alias.get(b.accountId)) || b.accountId;
+      const accA = accCmp(a.accountId, alias), accB = accCmp(b.accountId, alias);
       if (accA && accB && accA !== accB) return;
       let ia = instrumentKey(store, a, pIns), ib = instrumentKey(store, b, pIns);
       if (accA !== a.accountId || accB !== b.accountId) { ia = ia && ia.split(':')[1]; ib = ib && ib.split(':')[1]; }
@@ -2849,7 +2916,7 @@ function resolveMergeDiffBulk(store, ids, key, pick) {
   (ids || []).forEach(id => {
     const r = store.get('reviews', id); if (!r || r.status !== 'open' || r.kind !== 'merge_diff') return;
     if (!(r.fields || []).includes(key) || (key === 'party' && pick === 'same' && !(r.heldTx && r.heldTx.merchantId))) return;
-    const res = resolveMergeDiff(store, id, { action: 'merge', pick: { [key]: pick } }); if (res && !res.error) n++;
+    const res = withHeldDrop(resolveMergeDiff)(store, id, { action: 'merge', pick: { [key]: pick } }); if (res && !res.error) n++;
   });
   return n;
 }
@@ -3985,6 +4052,7 @@ function deleteTx(store, txId) {
 function restoreTx(store, txId) {
   const d = store.get('deletedTxs', txId); if (!d) return null;
   const t = Object.assign({}, d); delete t.deletedAt; t.updatedAt = new Date().toISOString(); normTx150(t);
+  if (!store.get('accounts', t.accountId)) { ensureNoAccount(store); t.accountId = NO_ACC; t.instrumentId = null; } // 1.8.9: حسابها انحذف
   followIfAsking(store, t); // 1.8.2: كان ينتظر قرارك وبطاقته صار لها خيار وهو محذوف: يمشي عليه مثل باقي اللي كانت تنتظر
   store.put('transactions', t); store.remove('deletedTxs', txId);
   refreshProductsOf(store, t);
@@ -4404,6 +4472,8 @@ function absorbAutoAccounts(store, compared) {
       t.updatedAt = new Date().toISOString(); store.put('transactions', t); moved++;
     });
     store.all('deletedTxs').filter(t => t.accountId === auto.id).forEach(t => { t.accountId = target.id; if (targetIns) t.instrumentId = targetIns.id; store.put('deletedTxs', t); });
+    // 1.8.9: العملية اللي تنتظر قرارك في «المراجعة» على الحساب المؤقت تتبعه (عشان لو رجعت ترجع على حساب موجود)
+    store.all('reviews').filter(r => r.status === 'open' && r.heldTx && r.heldTx.accountId === auto.id).forEach(r => { r.heldTx.accountId = target.id; if (targetIns) r.heldTx.instrumentId = targetIns.id; store.put('reviews', r); });
     if (targetIns) autoIns.forEach(i => store.remove('instruments', i.id));
     else autoIns.forEach(i => { i.accountId = target.id; store.put('instruments', i); });
     // 1.5.0: المتكرر المحفوظ على الحساب المؤقت ينتقل معه (وإذا فيه واحد على الحقيقي لنفس التاجر، يبقى الأقوى: مؤكد ← مرفوض ← مقترح)
@@ -4425,30 +4495,182 @@ function absorbAutoAccounts(store, compared) {
     txs.forEach(a => (byAmt.get(cents(a.grossAmount)) || []).forEach(b => { if (hasSmsSource(a) && hasSmsSource(b)) return; const r = scorePair(store, a, b); if (r && (r.score >= 65 || r.cardException)) pairs.push({ newId: a.id, existingId: b.id, score: r.score, decisive: r.decisive || null, cardException: !!r.cardException, manual: !!r.manual }); }));
     resolvePairs(pairs).auto.forEach(p => {
       const keep = store.get('transactions', p.existingId), drop = store.get('transactions', p.newId); if (!keep || !drop) return;
-      // 1.8.0: نفس قاعدة الدمج: لو بينهم اختلاف (محل، تاريخ، نوع) ما يندمجون بصمت: عملية الحساب المؤقت تنتظر قرارك في «المراجعة» وما تنحسب مرتين
-      const dfields = mergeDiffFields(store, keep, drop);
-      if (dfields.length) {
-        const m0 = store.all('messages').find(m => m.txId === drop.id) || null;
-        store.put('reviews', { id: uid(), kind: 'merge_diff', status: 'open', createdAt: new Date().toISOString(), messageId: m0 ? m0.id : null, importId: null, existingId: keep.id, score: p.score == null ? null : p.score, reason: p.decisive || 'score', fields: dfields, src: srcKindOf(drop), heldTx: cleanTx(drop), absorbed: true });
-        if (m0) { m0.status = 'review'; m0.txId = null; store.put('messages', m0); }
-        store.remove('transactions', drop.id);
-        return;
-      }
-      if ((drop.sourceLinks || []).every(sl => sl.sourceType === 'sms') && (keep.sourceLinks || []).some(sl => sl.sourceType === 'account_statement' || sl.sourceType === 'card_statement')) {
-        // الرسالة أقدم عند المستخدم: تصنيفه وقراراته تبقى، والكشف يكمّل الأصل والرسوم
-        ABSORB_KEEP.forEach(k => { if (drop[k] != null && drop[k] !== '' && (keep[k] == null || keep[k] === '' || drop.categorySource === 'user_txn')) keep[k] = drop[k]; });
-        carry150(keep, drop);
-      }
-      // تاريخ العملية الفعلي والوقت من الرسالة لو الكشف ما فيه إلا يوم القيد (نفس قاعدة الدمج)
-      if (fillRealDate(keep, drop, bookOnly(keep))) dropStalePeriodMarks(store, keep);
-      if (keep.time == null && drop.time != null) keep.time = drop.time;
-      mergeInto(store, keep.id, drop.id);
-      store.all('messages').filter(m => m.txId === drop.id).forEach(m => { m.txId = keep.id; m.status = 'merged'; store.put('messages', m); });
-      merged++;
+      if (absorbPair(store, keep, drop, p) === 'merged') merged++;
     });
   });
   if (moved) { pairTransfers(store); store.touch(); }
   return { moved, merged };
+}
+
+// دمج عملية (من رسالة أو يدوية) في عملية موجودة تمثل نفس الشي (مثل سطر كشف). نفس قاعدة الدمج: لو بينهم اختلاف (محل، تاريخ، نوع)
+// ما يندمجون بصمت: العملية تنتظر قرارك في «المراجعة» وما تنحسب مرتين. يرجع 'merged' أو 'review'
+function absorbPair(store, keep, drop, p) {
+  p = p || {};
+  const dfields = mergeDiffFields(store, keep, drop);
+  if (dfields.length) {
+    const m0 = store.all('messages').find(m => m.txId === drop.id) || null;
+    store.put('reviews', { id: uid(), kind: 'merge_diff', status: 'open', createdAt: new Date().toISOString(), messageId: m0 ? m0.id : null, importId: null, existingId: keep.id, score: p.score == null ? null : p.score, reason: p.decisive || 'score', fields: dfields, src: srcKindOf(drop), heldTx: cleanTx(drop), absorbed: true });
+    if (m0) { m0.status = 'review'; m0.txId = null; store.put('messages', m0); }
+    store.remove('transactions', drop.id);
+    return 'review';
+  }
+  const smsOnly = (drop.sourceLinks || []).every(sl => sl.sourceType === 'sms');
+  if (p.move && keep.balanceAfter == null && drop.balanceAfter != null && keep.accountId === drop.accountId) keep.balanceAfter = drop.balanceAfter; // رصيد رسالتها يبقى
+  if ((p.move ? !hasStatementLink(drop) : smsOnly) && hasStatementLink(keep)) {
+    // الرسالة أقدم عند المستخدم: تصنيفه وقراراته تبقى، والكشف يكمّل الأصل والرسوم (مثل 1.8.8).
+    // 1.8.9: العملية اللي نقلتها بيدك وقلت «نفس العملية» (رسالة أو يدوية) نفس الشي
+    ABSORB_KEEP.forEach(k => { if (drop[k] != null && drop[k] !== '' && (keep[k] == null || keep[k] === '' || drop.categorySource === 'user_txn')) keep[k] = drop[k]; });
+    carry150(keep, drop);
+  }
+  // تاريخ العملية الفعلي والوقت من الرسالة لو الكشف ما فيه إلا يوم القيد (نفس قاعدة الدمج)
+  if (fillRealDate(keep, drop, bookOnly(keep))) dropStalePeriodMarks(store, keep);
+  if (keep.time == null && drop.time != null) keep.time = drop.time;
+  mergeInto(store, keep.id, drop.id);
+  store.all('messages').filter(m => m.txId === drop.id).forEach(m => { m.txId = keep.id; m.status = 'merged'; store.put('messages', m); });
+  return 'merged';
+}
+
+/* ---------- 1.8.9: «بدون حساب»، وتغيير حساب العملية، وحذف الحساب الفاضي ----------
+   «بدون حساب» حساب واحد ثابت (acc-none) للعمليات اللي ما تعرف حسابها: تنحسب في صرفك عادي، وفي منع التكرار تتقارن مع عمليات أي حساب
+   (فلو رفعت كشف فيه نفس العملية تندمج معه وتاخذ حسابه). العملية اللي جات من كشف ما يتغير حسابها، لأن الكشف يثبته. */
+const NO_ACC = 'acc-none';
+const isNoAcc = (x) => (x && typeof x === 'object' ? x.id : x) === NO_ACC;
+function ensureNoAccount(store) {
+  return store.get('accounts', NO_ACC) || store.put('accounts', { id: NO_ACC, bank: null, name: 'بدون حساب', type: 'none', last4: null, currency: 'SAR', isMine: true, active: true, system: true, createdAt: new Date().toISOString() });
+}
+// الحساب للمقارنة: «بدون حساب» يطابق أي حساب
+const accCmp = (id, alias) => { const x = (alias && alias.get(id)) || id; return isNoAcc(x) ? null : x; };
+// ليش ما يتغير حساب العملية (null = يتغير)
+function moveBlock(store, tx) {
+  if (!tx) return 'missing';
+  if (hasStatementLink(tx)) return 'statement';
+  const a = store.get('accounts', tx.accountId); if (a && a.type === 'cash') return 'cash';
+  return null;
+}
+// أداة الدفع في الحساب الجديد: نفس الأداة لو تتبعه، وإلا أداته اللي بنفس آخر 4، وإلا بدون
+function moveInstrument(store, tx, accountId) {
+  const i = tx.instrumentId ? store.get('instruments', tx.instrumentId) : null;
+  if (i && i.accountId === accountId) return i;
+  if (i && i.last4) { const j = store.all('instruments').find(x => x.accountId === accountId && x.last4 === i.last4); if (j) return j; }
+  return null;
+}
+// عمليات في الحساب الجديد ممكن تكون نفس العملية (نفس قواعد منع التكرار، والرسالة مع رسالة ثانية = عمليتان)
+function moveCandidates(store, tx, accountId) {
+  const ins = moveInstrument(store, tx, accountId), probe = Object.assign({}, tx, { accountId, instrumentId: ins ? ins.id : null });
+  const eff = (r) => (r.decisive ? 200 : r.score);
+  // أنت اللي تقرر هنا، فكل عملية بنفس المبلغ والاتجاه وقريبة في التاريخ (بدون تعارض حاسم في الوقت أو البطاقة) تطلع لك
+  return store.all('transactions').filter(b => b.id !== tx.id && b.accountId === accountId && !(hasSmsSource(tx) && hasSmsSource(b)))
+    .map(b => ({ b, r: scorePair(store, probe, b) })).filter(x => x.r)
+    .sort((x, y) => eff(y.r) - eff(x.r)).slice(0, 5)
+    .map(x => ({ id: x.b.id, score: x.r.score, decisive: x.r.decisive || null }));
+}
+// تغيير حساب عملية. opts.check: يرجع المرشحين بس بدون تغيير · opts.mergeWith: «نفس العملية» = تندمج معها بعد النقل
+function moveTxAccount(store, txId, accountId, opts) {
+  opts = opts || {};
+  const tx = store.get('transactions', txId), why = moveBlock(store, tx); if (why) return { error: why };
+  if (isNoAcc(accountId)) ensureNoAccount(store);
+  const to = store.get('accounts', accountId); if (!to || to.type === 'cash') return { error: 'account' };
+  if (to.id === tx.accountId) return { error: 'same' };
+  const cands = isNoAcc(accountId) ? [] : moveCandidates(store, tx, accountId);
+  if (opts.check) return { candidates: cands };
+  if (opts.mergeWith && !cands.some(c => c.id === opts.mergeWith)) return { error: 'candidate' };
+  const from = tx.accountId, ins = moveInstrument(store, tx, accountId);
+  tx.accountId = accountId; tx.instrumentId = ins ? ins.id : null; tx.updatedAt = new Date().toISOString();
+  if (opts.source === 'format') delete tx.accountSource; else tx.accountSource = 'user'; // اللي غيّرته بيدك ما تغيّره الصيغة بعدين
+  store.put('transactions', tx);
+  repointPartners(store, tx, from, accountId);
+  let merged = null, keep = null;
+  const mids0 = store.all('messages').filter(x => x.txId === tx.id).map(x => x.id);
+  if (opts.mergeWith) { keep = store.get('transactions', opts.mergeWith); merged = keep ? absorbPair(store, keep, tx, Object.assign({ move: true }, cands.find(c => c.id === opts.mergeWith))) : null; }
+  // رصيد الرسالة (لو فيها) يمشي على الحساب الجديد، وينشال من القديم
+  moveSmsSnapshots(store, merged === 'merged' && keep ? store.get('transactions', keep.id) : store.get('transactions', tx.id), accountId, mids0);
+  pairTransfers(store);
+  const removed = dropEmptyAuto(store, from);
+  store.touch();
+  return { moved: true, merged, removedAccount: removed };
+}
+// الطرف الثاني من تحويل داخلي مربوط بالعملية: «الحساب الآخر» فيه يتبع حسابها الجديد (عشان يبقون مربوطين وما يبقى الحساب القديم مشغول)
+function repointPartners(store, tx, from, to) {
+  if (!tx || !from || from === to) return;
+  store.all('transactions').forEach(o => {
+    if (o.id === tx.id || o.counterpartyAccountId !== from || !((tx.linkedTransactionIds || []).includes(o.id) || (o.linkedTransactionIds || []).includes(tx.id))) return;
+    o.counterpartyAccountId = to; store.put('transactions', o);
+  });
+}
+// رصيد رسالة العملية: ينشال من أي حساب ثاني، وينحفظ على حسابها الحالي (لو الرسالة فيها رصيد وتنفع له)
+// mids0: رسائل العملية قبل الدمج (لو راحت تنتظر في «اختلاف بين مصدرين» رصيدها ما يبقى على الحساب القديم)
+function moveSmsSnapshots(store, tx, accountId, mids0) {
+  const msgs = tx ? store.all('messages').filter(x => x.txId === tx.id) : [], mids = new Set(msgs.map(x => x.id).concat(mids0 || []));
+  const accs = new Set();
+  store.all('balanceSnapshots').filter(x => x.source === 'sms' && x.accountId !== accountId && ((x.messageId && mids.has(x.messageId)) || (tx && x.txId === tx.id))).forEach(x => { accs.add(x.accountId); store.remove('balanceSnapshots', x.id); });
+  // رصيد الحساب القديم يرجع لأحدث سجل باقي (أو غير معروف)
+  accs.forEach(id => { if (latestSnapshot(store, id)) refreshAccountBalance(store, id); else { const a = store.get('accounts', id); if (a) { a.lastBalance = null; a.lastBalanceDate = null; a.lastBalanceSource = null; a.lastBalanceAt = null; store.put('accounts', a); } } });
+  if (!tx) return;
+  const m = tx.balanceAfter != null ? msgs.find(x => x.text) : null;
+  if (m) smsBalanceSnapshot(store, { accountId, balance: tx.balanceAfter, date: tx.transactionDate, time: tx.time, receivedAt: m.receivedAt, source: m.source, text: m.text, messageId: m.id, txId: tx.id });
+}
+// وش على الحساب (عشان الحذف ما يحذف عملية ولا يكسر شي)
+function accountUsage(store, id) {
+  const u = { txs: 0, deleted: 0, held: 0, imports: 0, templates: 0, rules: 0, links: 0, recurring: 0, roundUp: false };
+  store.all('transactions').forEach(t => { if (t.accountId === id) u.txs++; else if (t.counterpartyAccountId === id) u.links++; });
+  store.all('deletedTxs').forEach(t => { if (t.accountId === id) u.deleted++; });
+  // عملية تنتظر قرارك في «المراجعة» (تكرار محتمل، اختلاف بين مصدرين…) وهي على هالحساب: لو رجعت تحتاجه
+  store.all('reviews').forEach(r => { if (r.status === 'open' && r.heldTx && (r.heldTx.accountId === id || r.heldTx.counterpartyAccountId === id)) u.held++; });
+  store.all('imports').forEach(i => { if (i.accountId === id) u.imports++; });
+  store.all('templates').forEach(t => { if (t.accountId === id) u.templates++; });
+  store.all('rules').forEach(r => { if (r.when && r.when.accountId === id) u.rules++; });
+  store.all('recurring').forEach(r => { if (r.accountId === id && r.status === 'confirmed') u.recurring++; });
+  const ru = store.settings.roundUpDestination; u.roundUp = !!(ru && ru.accountId === id);
+  u.empty = !u.txs && !u.held && !u.links && !u.imports && !u.templates && !u.rules && !u.recurring && !u.roundUp;
+  return u;
+}
+// حذف حساب فاضي (ما عليه ولا عملية). opts.trash: عملياته المحذوفة (في «المحذوفة») تنتقل لـ«بدون حساب»
+function deleteAccount(store, id, opts) {
+  opts = opts || {};
+  const a = store.get('accounts', id); if (!a) return { error: 'missing' };
+  if (a.type === 'cash') return { error: 'cash' };
+  const u = accountUsage(store, id);
+  if (!u.empty) return { error: 'used', usage: u };
+  if (u.deleted && (!opts.trash || isNoAcc(id))) return { error: 'deleted', usage: u }; // «بدون حساب» ما ينحذف وفيه محذوفة (هو مكانها)
+  if (u.deleted) { ensureNoAccount(store); store.all('deletedTxs').filter(t => t.accountId === id).forEach(t => { t.accountId = NO_ACC; t.instrumentId = null; store.put('deletedTxs', t); }); }
+  const insIds = new Set(store.all('instruments').filter(i => i.accountId === id).map(i => i.id));
+  insIds.forEach(x => store.remove('instruments', x));
+  store.all('deletedTxs').forEach(t => { let ch = false; if (t.instrumentId && insIds.has(t.instrumentId)) { t.instrumentId = null; ch = true; } if (t.counterpartyAccountId === id) { t.counterpartyAccountId = null; ch = true; } if (ch) store.put('deletedTxs', t); });
+  store.all('balanceSnapshots').filter(x => x.accountId === id).forEach(x => store.remove('balanceSnapshots', x.id));
+  store.all('recurring').filter(r => r.accountId === id).forEach(r => { store.all('reserves').filter(x => x.recurringId === r.id).forEach(x => store.remove('reserves', x.id)); store.remove('recurring', r.id); });
+  store.all('beneficiaries').forEach(b => { if (b.linkedAccountId === id) { b.linkedAccountId = null; store.put('beneficiaries', b); } });
+  store.all('messages').forEach(m => { if (m.forcedAccountId === id) { delete m.forcedAccountId; store.put('messages', m); } });
+  store.remove('accounts', id); store.touch();
+  return { deleted: true, movedDeleted: u.deleted };
+}
+// 1.8.9: بعد قرارك في «تكرار محتمل» أو «اختلاف بين مصدرين»: لو العملية اللي كانت تنتظر هي آخر شي على حساب مؤقت (أو «بدون حساب») وراحت، ينحذف
+function withHeldDrop(fn) {
+  return function (store, reviewId) {
+    const r0 = store.get('reviews', reviewId), acc = r0 && r0.heldTx && r0.heldTx.accountId;
+    const out = fn.apply(null, arguments);
+    if (acc) dropEmptyAuto(store, acc);
+    return out;
+  };
+}
+// «يمكن نفس العملية» بعد تغيير الحساب (من الصيغة): دمج مع وحدة من المرشحين، أو عمليتان منفصلتان
+function resolveMoveDup(store, reviewId, decision, existingId) {
+  const r = store.get('reviews', reviewId); if (!r || r.kind !== 'move_dup' || r.status !== 'open') return null;
+  const tx = store.get('transactions', r.txId), now = new Date().toISOString();
+  let res = 'closed';
+  if (decision === 'merge' && tx) {
+    const keep = existingId && (r.candidates || []).includes(existingId) ? store.get('transactions', existingId) : null;
+    if (!keep) return { error: 'candidate' };
+    res = absorbPair(store, keep, tx, { score: r.score, move: true });
+    dropEmptyAuto(store, tx.accountId);
+  } else if (tx) { tx.duplicateStatus = 'independent'; tx.updatedAt = now; store.put('transactions', tx); res = 'separate'; }
+  r.status = 'resolved'; r.resolvedAt = now; r.decision = decision; store.put('reviews', r); store.touch();
+  return { done: res };
+}
+// الحساب المؤقت (من رسالة) أو «بدون حساب» لما يفضى تمامًا (ولا في «المحذوفة»): ينحذف لحاله
+function dropEmptyAuto(store, id) {
+  const a = id && store.get('accounts', id); if (!a || !(a.autoCreated || isNoAcc(a))) return false;
+  const u = accountUsage(store, id); if (!u.empty || u.deleted) return false; // فيه عمليات في «المحذوفة»: يبقى (عشان «حذفتها قبل» تتعرف عليها من بطاقته)، وتحذفه بيدك
+  return !deleteAccount(store, id).error;
 }
 
 /* ---------- 15ز. ترقية 1.4.1 ---------- */
@@ -6906,7 +7128,7 @@ function setupCatalog(store) {
 }
 // النص الثابت في الصيغة (للعرض قبل ما ترسلها): الأرقام «№» والخانات بين قوسين
 function fmtFixedText(t) {
-  const L = { amount: 'المبلغ', balance: 'الرصيد', fee: 'الرسوم', cardLast4: 'آخر 4', accountLast4: 'آخر 4', merchant: 'المحل', beneficiary: 'المستفيد', counterparty: 'الجهة', date: 'التاريخ', time: 'الوقت', method: 'وسيلة الدفع', skip: '…' };
+  const L = { amount: 'المبلغ', balance: 'الرصيد', fee: 'الرسوم', cardLast4: 'آخر 4', accountLast4: 'آخر 4', benLast4: 'آخر 4', merchant: 'المحل', beneficiary: 'المستفيد', counterparty: 'الجهة', date: 'التاريخ', time: 'الوقت', method: 'وسيلة الدفع', skip: '…' };
   return (t.parts || []).map(ps => ps.map(p => (p.l != null ? p.l : '[' + (L[p.f] || L[p.t] || '…') + ']')).join('')).join('\n');
 }
 const fmtHasDigits = (t) => (t.parts || []).some(ps => ps.some(p => p.l != null && /[0-9٠-٩۰-۹]/.test(p.l)));
@@ -6918,7 +7140,7 @@ function currentSmsWords(store) { const v = wordVersionAt(smsWordVersions(store)
 // رسالة مثال وهمية تنبني من شكل الصيغة نفسه (ما فيها شي من رسالتك): لازم تطابق الصيغة، وإلا ما ينرسل مثال
 function fakeFormatSample(tpl) {
   const R = SR(), dt = tpl.datePat && tpl.datePat !== 'TXT' ? tpl.datePat.replace(/Y/g, '2025').replace(/n/g, '01') : '01/01/2025';
-  const FAKE = { amount: '100.00', balance: '2500.00', fee: '1.15', cardLast4: '1234', accountLast4: '5678', merchant: 'محل تجريبي', beneficiary: 'شخص تجريبي', counterparty: 'جهة تجريبية', method: 'مدى', date: dt, time: '10:30' };
+  const FAKE = { amount: '100.00', balance: '2500.00', fee: '1.15', cardLast4: '1234', accountLast4: '5678', benLast4: '9012', merchant: 'محل تجريبي', beneficiary: 'شخص تجريبي', counterparty: 'جهة تجريبية', method: 'مدى', date: dt, time: '10:30' };
   let text;
   try { text = (tpl.parts || []).map(ps => ps.map(p => (p.l != null ? String(p.l).replace(/№/g, '10').replace(/•/g, '*') : p.t === 'skip' ? Array(Math.max(1, Math.min(150, p.n || 1))).fill('x').join(' ') : (FAKE[p.f] || 'نص'))).join('').trim()).join('\n'); }
   catch (e) { return null; }
@@ -7825,7 +8047,7 @@ function faqSearch(list, query, limit) {
 }
 
 const Engine = {
-  version: '1.8.8', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
+  version: '1.8.9', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
   CATEGORY_SEED, buildCategoryRecords, Store, STORE_NAMES, DEFAULT_SETTINGS,
   sanitizeText, sanitizeFilename, fingerprintIban, fingerprintAccountNo, fingerprintNum, matchesOwner, normMerchant,
   detectTemplate, signatureOf, parseAlinmaAccount, interpretAlinmaLine, parseAlinmaCard, cardBalanceCheck,
@@ -7837,7 +8059,7 @@ const Engine = {
   setCategory, setMerchantCategory, setBeneficiaryMine, applyOwnerAliases, setRoundUpDestination, setType, applyBeneficiaryClassification,
   makeBackup, validateBackup, prepareRestore, FX_FEE_RATE, onlyStampsChanged,
   parseSmsText, guessSmsInfo, isFormat, smsFormats, matchSmsFormat, formatFieldsFor, FAMILY_DIR, proposeFormat, saveSmsFormat, deleteSmsFormat, approvePendingFormat, saveInfoFormat, formatImpact, applyFormatScope, formatEffects, formatMsgCount, waitingForFormat, waitingForFormats, buildPendingShapes, formatName, readInfo, migrate171,
-  prepareSms, commitSms, markAcked, localIds, setDateShape, removeDateShape, retroDateFix, answerDateShape, migrateDateShapes, resolveDuplicate, resolveMessageReview, reprocessMessages, saveSmsTemplate, fillFromTemplate, SMS_FAMILY_L,
+  prepareSms, commitSms, markAcked, localIds, setDateShape, removeDateShape, retroDateFix, answerDateShape, migrateDateShapes, resolveDuplicate: withHeldDrop(resolveDuplicate), resolveMessageReview, reprocessMessages, saveSmsTemplate, fillFromTemplate, SMS_FAMILY_L,
   ruleMatches, applyRulesTo, previewRule, applyRuleToAll, limitsStatus, bulkEdit, bulkDelete, completeFromStatement,
   isExcluded, spendAnchor, spendDate, effParts, setExcluded, deleteTx, restoreTx, findDeletedMatches, resolveDeletedAgain,
   refundIndex, refundedOf, refundCandidates, linkRefund, unlinkRefund, addCashPart, removeCashPart, recentWithdrawals, cashExpenseToPart, cashRemaining,
@@ -7848,7 +8070,7 @@ const Engine = {
   PRODUCT_CATEGORY_SEED, CITY_SEED, TX150, normTx150, migrate150, carry150, migrate152, splitSmsMerges, sameSmsMessage, maskStored181, smsRelation, linkedStmtRow, refTrusted, timeTrusted, resolveTwin, twinValid, twinParts, migrate160, ensureSeedSubs, PC_MAP, itemCatPair, itemNetInfo, unitemizedParts,
   smsWordVersions, wordVersionAt, smsWordsFor, wordsDate, msgWordsDate, cleanSmsWords, previewSmsWords, applySmsWords, correctTxFromMessage, deleteSmsWordsVersion,
   saveItems, merchantName, invoiceAliasOf, shopsForAlias, defaultShopFor, shopChoices, checkShopName, shopNameIdeas, prettyInvoiceName, setShopName, txShopOnce, addShopForInvoice, setShopDefault, chooseShop, shopChoiceTxs, mergeCatConflict, mergeMerchants, refreshShopChoices,
-  normSize, sizeText, sizeBase, sameSize, withSize, baseOfName, kgName, kgBase, productBase, wordsScore, nearProducts, nearMerchants, exactMerchant, invoicePrompt, invoicePromptNames, extractInvoiceJson, readInvoice, invoiceKey, invoiceSeen, invoiceTxCands, lineMatch, invoiceDraft, invoiceRematch, invoiceCompute, previewInvoice, applyInvoice, migrate188, SIZE_U, SIZE_PER, INV_LANG, normProductOld, lineFull, lineOk, invoiceResolve, productNameIndex, round3, NAME_MAX, invMask,
+  normSize, sizeText, sizeBase, sameSize, withSize, baseOfName, kgName, kgBase, productBase, wordsScore, nearProducts, nearMerchants, exactMerchant, invoicePrompt, invoicePromptNames, extractInvoiceJson, readInvoice, invoiceKey, invoiceSeen, invoiceTxCands, lineMatch, invoiceDraft, invoiceRematch, invoiceCompute, previewInvoice, applyInvoice, migrate188, NO_ACC, isNoAcc, ensureNoAccount, moveBlock, moveCandidates, moveTxAccount, accountUsage, deleteAccount, dropEmptyAuto, resolveMoveDup, absorbPair, formatAccountOf, SIZE_U, SIZE_PER, INV_LANG, normProductOld, lineFull, lineOk, invoiceResolve, productNameIndex, round3, NAME_MAX, invMask,
   setupCatalog, exportSetup, readSetupFile, importSetup, previewSetup, normProduct, productFor, resolveMerchant, fakeFormatSample, fakeShapeSample, SETUP_KINDS, priceBook, priceCities, shopCityOf, addManualPrice, updateManualPrice, deleteManualPrice, exportPrices, readPricesFile, importPrices, previewImportPrices, mergeProducts, splitProductAlias, setMerchantDescription, descLimit, markReviewed, unreviewedTxs, autoReviewOk, autoReview, migrate184, needsCity, isIgnored, saveIgnorePeriod, deleteIgnorePeriod, searchTx, searchQuery, undoAutoDuplicate, hideAutoDuplicate, hasSmsSource,
   txDate, inPeriod, inSpendPeriod, cashPartsOf, withdrawalReturns, netWithdrawal, cents, eq2, pad2, daysInMonth, dataRange, normAr,
   isKnownCommitment, isCommitFlagged, catChain, confirmedRecurringFor, CHAIN,
@@ -7861,7 +8083,7 @@ const Engine = {
   saveGroup, deleteGroup, setTxGroups, setItemGroups, inGroup, itemFinCat, groupStats,
   snapKey, latestSnapshot, refreshAccountBalance, addSnapshot, smsBalanceSnapshot, wallTime,
   // 1.8.0
-  migrate180mask, migrate181, stampFieldSources, findWeakAutoDups, mergeDiffFields, mergeFill, sameShop, findNearMatches, resolveMergeDiff, resolveMergeDiffBulk, mergeDiffReviews, mergeDiffGroupOf, recheckMergeDiffs, nearPct, hasStatementLink, migrate180, findOldMergeDiffs,
+  migrate180mask, migrate181, stampFieldSources, findWeakAutoDups, mergeDiffFields, mergeFill, sameShop, findNearMatches, resolveMergeDiff: withHeldDrop(resolveMergeDiff), resolveMergeDiffBulk, mergeDiffReviews, mergeDiffGroupOf, recheckMergeDiffs, nearPct, hasStatementLink, migrate180, findOldMergeDiffs,
   shopCityIgnoreOf, shopCityCounts, mergeCityImpact, sweepShopCity, setShopCityIgnore, clearShopCityIgnore, bulkDismissCity, bulkCityCounts,
   faqNorm, faqStem, faqTokens, faqMatch, faqSearch,
   excludedWhy, groupState, setGroupHidden, endGroup, reactivateGroup, nowLocalDT, subName, saveSubgroup, deleteSubgroup, assignSub, subOfTx, groupSubStats, carrySub,
