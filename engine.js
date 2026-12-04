@@ -2323,6 +2323,7 @@ async function prepareSms(store, msgs, opts) {
     if (info.instrumentLast4 && /(بطاق[ةه]\s+ا[ئي]تماني|credit\s*card)/i.test(text) && !/(مدى|mada)/i.test(text)) info.creditCard = true;
     let acc = resolveSmsAccount(store, plan, info, rec.ids, forced);
     if (!acc) acc = autoAccountFor(store, plan, H, info, text); // بطاقة أو حساب جديد: يتسجل مؤقتًا بدل ما يوقف
+    if (!acc && fmt && fmt.accountId) { const fa = store.get('accounts', fmt.accountId); if (fa && fa.type !== 'cash') acc = fa; } // 1.9.2: الحساب الثابت للصيغة (اخترته أنت): للرسائل اللي ما فيها رقم حسابك
     if (!acc) { newReview(plan, rec, 'sms_no_account', { info: stripInfo(info) }); continue; }
     const line = { raw: text, balance: info.balanceAfter != null ? info.balanceAfter : null, rowIndex: row };
     const tx = await buildTx(store, plan, H, acc, info, line, 'sms', m.id);
@@ -3721,6 +3722,11 @@ function feeSuggestion(store, tx) {
 }
 // 1.9.0: اقتراح تصنيف من كلمات في اسم المحل (كافيه، صيدلية…). اقتراح بس: ما يتصنف شي إلا إذا وافقت
 const NAME_HINTS = [
+  // 1.9.2: تطبيقات التوصيل (قبل «المواصلات» عشان CAREEM FOOD)، والاتصالات والفواتير والاشتراكات
+  { cat: 'restaurants', re: /\b(HUNGERSTAT|HUNGER STATION|JAHEZ|MRSOOL|TOYOU|TO YOU|KEETA|THE ?CHEFZ|CAREEM ?FOOD|NANA)\b|هنقرستيشن|هنقر|جاهز|مرسول|ذا شفز|كيتا/i },
+  { cat: 'telecom', re: /\b(STC(?! ?PAY)|MOBILY|ZAIN|VIRGIN MOBILE|SALAM|LEBARA|REDBULL MOBILE)\b|الاتصالات السعودية|موبايلي|زين|سلام/i },
+  { cat: 'bills', re: /\b(SEC|SAUDI ELECTRICITY|NWC|NATIONAL WATER)\b|الكهرباء|المياه الوطنية|شركة المياه/i },
+  { cat: 'subscriptions', re: /\b(NETFLIX|SPOTIFY|SHAHID|OSN|ANGHAMI|YOUTUBE|APPLE\.COM\/BILL|APPLE\.COM|ICLOUD|GOOGLE ?STORAGE|CHATGPT|OPENAI|CLAUDE|ANTHROPIC|DISNEY)\b|شاهد|انغامي/i },
   { cat: 'cafes', re: /\b(CAFE|CAFFE|COFFEE|ROASTERS?|ESPRESSO|STARBUCKS|DUNKIN|TIM HORTONS|BARNS|DOSE|HALF MILLION|DR\.? ?CAFE)\b|كافيه|كوفي|قهوة|محمصة/i },
   { cat: 'restaurants', re: /\b(RESTAURANT|REST\b|GRILL|BURGER|PIZZA|SHAWARMA|KITCHEN|MCDONALD|KFC|ALBAIK|AL BAIK|HERFY|KUDU|SUBWAY|DOMINO|SHAWERMA|BROAST)\b|مطعم|مطاعم|مشويات|شاورما|برجر|بيتزا|البيك|هرفي|كودو/i },
   { cat: 'groceries', re: /\b(MARKET|SUPERMARKET|HYPER|GROCERY|TAMIMI|DANUBE|CARREFOUR|LULU|NESTO|FARM SUPERSTORES?)\b|بقالة|سوبرماركت|ماركت|تموينات|هايبر|الدانوب|التميمي|كارفور/i },
@@ -6374,7 +6380,7 @@ function autoReviewRefs(store) { // عمليات لها مراجعة مفتوح�
 function autoReviewOk(store, t, refs) {
   if (!t || !t.needsReview || t.reviewedAt) return false;
   if (!AUTO_REVIEW_TYPES.has(t.transactionType) || t.direction !== 'out' || t.transferSubtype === 'round_up') return false;
-  if (!t.cityId || !store.get('cities', t.cityId)) return false; // مدينة معتمدة دايم (الأونلاين واللي بدون موقع تطلع لك)
+  // 1.9.2: المدينة اختيارية، ما توقف الاعتماد التلقائي (قبل: لازم مدينة معتمدة، فالأونلاين واللي بدون موقع تطلع لك دايم)
   if (!t.categoryId || t.classificationStatus === 'temporary' || t.shopChoicePending || t.excludedByUser) return false;
   if (t.categorySource === 'merchant') { const m = t.merchantId ? store.get('merchants', t.merchantId) : null; if (!m || !m.categoryId || m.categoryId !== t.categoryId) return false; }
   else if (t.categorySource === 'beneficiary') { const b = t.beneficiaryId ? store.get('beneficiaries', t.beneficiaryId) : null; if (!b || !b.categoryId || b.categoryId !== t.categoryId) return false; }
@@ -8085,7 +8091,7 @@ function faqSearch(list, query, limit) {
 }
 
 const Engine = {
-  version: '1.9.1', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
+  version: '1.9.2', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
   CATEGORY_SEED, buildCategoryRecords, Store, STORE_NAMES, DEFAULT_SETTINGS,
   sanitizeText, sanitizeFilename, fingerprintIban, fingerprintAccountNo, fingerprintNum, matchesOwner, normMerchant,
   detectTemplate, signatureOf, parseAlinmaAccount, interpretAlinmaLine, parseAlinmaCard, cardBalanceCheck,

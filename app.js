@@ -251,7 +251,7 @@ function placeBadges(tx) {
   else if (E.needsCity(st, tx)) {
     if (ig) { if (ignoredFilterOn('city')) b.push(`<span class="b n">متجاهلة (المدينة)</span>`); }
     else if (tx.suggestedCityId && cityOn(tx.suggestedCityId)) b.push(`<span class="b w city">📍 ${esc(cityOn(tx.suggestedCityId))}؟</span>`);
-    else b.push(`<span class="b w">بدون مدينة</span>`);
+    else b.push(`<span class="b n">بدون مدينة</span>`); // 1.9.2: اختيارية، فمو بلون تنبيه
   }
   return b;
 }
@@ -468,8 +468,8 @@ function registerSW() {
 }
 
 /* ---------- العرض ---------- */
-const TITLES = { income: 'الدخل', deleted: 'المحذوفة', categories: 'التصنيفات', reviewc: 'المراجعة', teachsms: 'تعليم صيغة رسالة', messages: 'الرسائل البنكية', audit: 'سجل التعديلات', limits: 'حدود الصرف', rules: 'القواعد', home: 'الرئيسية', spend: 'صرفياتك', txs: 'العمليات', add: 'إضافة واستيراد', accounts: 'الحسابات', more: 'المزيد', review: 'مراجعة الاستيراد', teach: 'تعليم كشف جديد', merchants: 'المحلات', beneficiaries: 'المستفيدون', settings: 'الإعدادات', backup: 'استيراد وتصدير الملفات', report: 'التقرير', methods: 'طريقة الحساب', imports: 'سجل الاستيراد' };
-const NAV_OF = { income: 'more', deleted: 'txs', categories: 'more', reviewc: 'more', teachsms: 'reviewc', messages: 'more', audit: 'more', limits: 'more', rules: 'more', add: 'home', review: 'more', teach: 'more', imports: 'more', merchants: 'more', beneficiaries: 'accounts', settings: 'more', backup: 'more', report: 'more', methods: 'more' };
+const TITLES = { uncshops: 'حسب المحل', income: 'الدخل', deleted: 'المحذوفة', categories: 'التصنيفات', reviewc: 'المراجعة', teachsms: 'تعليم صيغة رسالة', messages: 'الرسائل البنكية', audit: 'سجل التعديلات', limits: 'حدود الصرف', rules: 'القواعد', home: 'الرئيسية', spend: 'صرفياتك', txs: 'العمليات', add: 'إضافة واستيراد', accounts: 'الحسابات', more: 'المزيد', review: 'مراجعة الاستيراد', teach: 'تعليم كشف جديد', merchants: 'المحلات', beneficiaries: 'المستفيدون', settings: 'الإعدادات', backup: 'استيراد وتصدير الملفات', report: 'التقرير', methods: 'طريقة الحساب', imports: 'سجل الاستيراد' };
+const NAV_OF = { uncshops: 'txs', income: 'more', deleted: 'txs', categories: 'more', reviewc: 'more', teachsms: 'reviewc', messages: 'more', audit: 'more', limits: 'more', rules: 'more', add: 'home', review: 'more', teach: 'more', imports: 'more', merchants: 'more', beneficiaries: 'accounts', settings: 'more', backup: 'more', report: 'more', methods: 'more' };
 function render() {
   ensurePeriod();
   const v = S.view;
@@ -484,7 +484,7 @@ function render() {
   const pb = $('periodBtn'); pb.classList.toggle('hide', !showPeriod);
   if (showPeriod) pb.innerHTML = `${ico('filter')}<span>${(v === 'txs' && S.filters.allTime) ? 'السجل التاريخي' : esc(fperiod(S.period))}</span>`;
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === (NAV_OF[v] || v)));
-  const views = Object.assign({ income: vIncome, deleted: vDeleted, categories: vCategories, reviewc: vReviewCenter, teachsms: vTeachSms, messages: vMessages, audit: vAudit, limits: vLimits, rules: vRules, home: vHome, spend: vSpend, txs: vTxs, add: vAdd, accounts: vAccounts, more: vMore, review: vReview, teach: vTeach, merchants: vMerchants, beneficiaries: vBeneficiaries, settings: vSettings, backup: vBackup, report: vReport, methods: vMethods, imports: vImports }, V150);
+  const views = Object.assign({ uncshops: vUncShops, income: vIncome, deleted: vDeleted, categories: vCategories, reviewc: vReviewCenter, teachsms: vTeachSms, messages: vMessages, audit: vAudit, limits: vLimits, rules: vRules, home: vHome, spend: vSpend, txs: vTxs, add: vAdd, accounts: vAccounts, more: vMore, review: vReview, teach: vTeach, merchants: vMerchants, beneficiaries: vBeneficiaries, settings: vSettings, backup: vBackup, report: vReport, methods: vMethods, imports: vImports }, V150);
   $('main').innerHTML = (views[v] || vHome)();
 }
 // الرجوع: كل انتقال من صفحة لصفحة (أو لفلتر جديد) ينحفظ، وزر الرجوع يرجعك لنفس المكان بنفس الفترة والفلاتر.
@@ -568,7 +568,7 @@ function alertCard(R, cur) {
   if (unk.length) items.push(`${cnt(unk.length, 'op')} نوعها غير معروف (${fmt(E.round2(unk.reduce((s, t) => s + t.grossAmount, 0)))})، والخارجة منها داخلة في صرفك. <a data-action="issueTxs" data-kind="unclassified_all">صنّفها</a>`);
   if (R.temporaryCount) items.push(`${cnt(R.temporaryCount, 'tr')} لأشخاص ما صنفتها هذي الدورة (${fmt(R.temporarySpend)}). <a data-action="kpi" data-kind="temporary" data-p="cur">حدد تصنيفها</a>`);
   const unc = R.categories.find(c => !c.categoryId);
-  if (unc && unc.amount) items.push(`صرف بدون تصنيف هذي الدورة (${fmt(unc.amount)}). <a data-action="kpi" data-kind="uncategorized" data-p="cur">صنّفها</a>`);
+  if (unc && unc.amount) items.push(`صرف بدون تصنيف هذي الدورة (${fmt(unc.amount)}). <a data-action="go" data-view="uncshops">صنّفها حسب المحل</a>`);
   const ru = st.all('transactions').filter(isRoundUpUnknown).length;
   if (ru) items.push(`وجهة التقريب غير محددة (${cnt(ru, 'op')}). <a data-action="setRoundUp">حددها</a>`);
   // 1.9.0: سؤال المالك يتجاوب بضغطة (حقي)، و«لا» تفتح التفاصيل (اسم صاحبها وهل تنحسب)
@@ -846,6 +846,9 @@ function matchKind(t, kind) {
 const TGROUPS = [['all', 'الكل'], ['spend', 'إنفاق'], ['income', 'دخل'], ['transfers', 'تحويلات'], ['loans', 'سلف']];
 // 1.7.0: «يحتاج منك»: كل اللي ينتظر منك قرار، بعدده (المتجاهل بفترة ما ينحسب)
 const NEED_L = { uncategorized: 'بدون تصنيف', noCity: 'بدون مدينة', temporary: 'تحويلات لأشخاص ما صنفتها', unknownType: 'نوعها غير معروف', review: 'ما راجعتها', shop: 'أي محل؟', owner: 'مالك البطاقة غير محدد', cardUnmatched: 'سداد بطاقة غير مطابق', cardAsk: 'سداد بطاقة: ينحسب؟' };
+// 1.9.2: المدينة اختيارية: تطلع كفلتر تحت «يحتاج منك» بس ما تنعد فيه، ولا تخلي العملية «تحتاج منك»
+const OPTIONAL_NEEDS = new Set(['noCity']);
+const mustNeeds = (ns) => ns.filter(k => !OPTIONAL_NEEDS.has(k));
 function needsOf(t) {
   const st = store(), out = [], igC = E.isIgnored(st, t, 'category');
   if (!igC && t.transactionType !== 'Refund' && matchKind(t, 'uncategorized')) out.push('uncategorized'); // الاسترداد يتبع شراءه
@@ -886,7 +889,7 @@ function filteredTxs(opts) {
   if (f.txIds) return list.filter(t => {
     if (f.group && f.group !== 'all' && !matchKind(t, f.group)) return false;
     if (f.types && f.types.length && !f.types.some(k => typeMatch(t, k))) return false;
-    if (!opts.noNeed && f.need) { const ns = needsOf(t); if (f.need === 'any' ? !ns.length : !ns.includes(f.need)) return false; }
+    if (!opts.noNeed && f.need) { const ns = needsOf(t); if (f.need === 'any' ? !mustNeeds(ns).length : !ns.includes(f.need)) return false; }
     if (q) { const why = E.searchTx(st, t, SQ) || (txTitle(t).toLowerCase().includes(q) || catLabel(t).toLowerCase().includes(q) ? [] : null); if (!why) return false; S.searchWhy.set(t.id, why); }
     return true;
   }).sort(sortTx);
@@ -907,7 +910,7 @@ function filteredTxs(opts) {
       else if (!E.spendParts(store(), t).some(p => partMatchCat(p, f.categoryId))) return false;
     }
     if (!match150(t, f)) return false;
-    if (!opts.noNeed && f.need) { const ns = needsOf(t); if (f.need === 'any' ? !ns.length : !ns.includes(f.need)) return false; }
+    if (!opts.noNeed && f.need) { const ns = needsOf(t); if (f.need === 'any' ? !mustNeeds(ns).length : !ns.includes(f.need)) return false; }
     if (q) {
       // 1.6.0: البحث في كل شي (الأغراض، الملاحظات، التصنيفات، المدينة، المجموعات، المبالغ) مع سبب الظهور
       const why = E.searchTx(st, t, SQ) || (txTitle(t).toLowerCase().includes(q) || catLabel(t).toLowerCase().includes(q) ? [] : null);
@@ -920,7 +923,7 @@ function filteredTxs(opts) {
 }
 function needCounts() {
   const c = { total: 0 }; Object.keys(NEED_L).forEach(k => { c[k] = 0; });
-  filteredTxs({ noNeed: true }).forEach(t => { const ns = needsOf(t); if (ns.length) c.total++; ns.forEach(k => { c[k]++; }); });
+  filteredTxs({ noNeed: true }).forEach(t => { const ns = needsOf(t); if (mustNeeds(ns).length) c.total++; ns.forEach(k => { c[k]++; }); });
   return c;
 }
 // الفلاتر الشغالة: كل وحدة فقاعة عليها ×
@@ -953,10 +956,35 @@ function filtersLine() {
   return `<div class="fca-w">${chips.map(c => `<span class="fca"><span>${esc(c.l)}</span><button type="button" data-action="fxClear" data-k="${esc(c.k)}" aria-label="شيل الفلتر">×</button></span>`).join('')}${chips.length > 1 ? `<a class="fca-all" data-action="clearFilters">مسح الكل</a>` : ''}</div>`;
 }
 function needRow(f) {
-  const c = needCounts(); if (!c.total && !f.need) return '';
+  const c = needCounts(); if (!c.total && !f.need && !c.noCity) return '';
   let h = `<div class="needs"><button class="chip need ${f.need ? 'on' : ''}" data-action="needToggle">${ico('alert')}<span>يحتاج منك</span><b class="num">${c.total}</b></button>`;
-  if (f.need) h += Object.keys(NEED_L).filter(k => c[k] || f.need === k).map(k => `<button class="chip nsub ${f.need === k ? 'on' : ''}" data-action="needPick" data-k="${k}">${NEED_L[k]} <b class="num">${c[k]}</b></button>`).join('');
+  if (f.need) h += Object.keys(NEED_L).filter(k => c[k] || f.need === k).map(k => `<button class="chip nsub ${f.need === k ? 'on' : ''}" data-action="needPick" data-k="${k}">${NEED_L[k]}${OPTIONAL_NEEDS.has(k) ? ' (اختياري)' : ''} <b class="num">${c[k]}</b></button>`).join('');
+  if (f.need === 'uncategorized' || (f.need === 'any' && c.uncategorized > 2)) { const n = uncShopGroups().list.length; if (n) h += `<div class="linkrow" data-action="go" data-view="uncshops" style="width:100%">${ico('store')}<span><b>أسرع: صنّف حسب المحل</b> · ${n === 1 ? 'محل واحد' : n + ' محل'}</span><span class="sp"></span>${ico('chevL', 'chev')}</div>`; }
   return h + '</div>';
+}
+/* 1.9.2: «صنّف حسب المحل»: العمليات اللي بدون تصنيف مجمّعة بالمحل. ضغطة على المحل = كل عملياته (السابقة والجاية)،
+   ما عدا اللي صنفتها يدويًا لعملية وحدة. العمليات بدون محل تبقى في القائمة العادية */
+function uncShopGroups() {
+  const st = store(), g = new Map(); let loose = 0;
+  st.all('transactions').forEach(t => {
+    if (t.transactionType === 'Refund' || E.isIgnored(st, t, 'category') || !matchKind(t, 'uncategorized')) return;
+    if (!t.merchantId) { loose++; return; }
+    const o = g.get(t.merchantId) || { id: t.merchantId, n: 0, sum: 0, tx: t }; o.n++; o.sum += t.grossAmount || 0; if ((t.transactionDate || '') > (o.tx.transactionDate || '')) o.tx = t; g.set(t.merchantId, o);
+  });
+  return { list: Array.from(g.values()).sort((a, b) => b.n - a.n || b.sum - a.sum), loose };
+}
+function vUncShops() {
+  const st = store(), G = uncShopGroups();
+  let h = `<div class="card"><p class="small muted" style="margin:0 0 8px">كل محل مرة وحدة: تختار تصنيفه وتتصنف كل عملياته، السابقة والجاية (ما عدا اللي صنفتها لعملية وحدة).</p>`;
+  if (!G.list.length) h += `<div class="empty">ما فيه محلات عملياتها بدون تصنيف 👌</div>`;
+  h += G.list.map(o => {
+    const m = st.get('merchants', o.id); if (!m) return '';
+    let sg = null; try { sg = E.nameSuggestion(st, o.tx); } catch (e) { sg = null; }
+    return `<div class="tx uncshop"><div class="m" data-action="uncShopPick" data-id="${o.id}"><div class="t"><bdi>${esc(E.merchantName(m))}</bdi></div><div class="s">${cnt(o.n, 'op')} · ${fmt(E.round2(o.sum))}</div></div>
+      <div class="a">${sg ? `<button class="btn sm p" data-action="uncShopSet" data-id="${o.id}" data-c="${esc(sg)}">${esc(E.catName(st, sg))}</button>` : ''}<button class="btn sm" data-action="uncShopPick" data-id="${o.id}">${sg ? 'غيره' : 'صنّف'}</button></div></div>`;
+  }).join('');
+  if (G.loose) h += `<div class="linkrow" data-action="needGo" data-k="uncategorized">${ico('list')}<span>و${cnt(G.loose, 'op')} بدون محل: صنّفها وحدة وحدة</span><span class="sp"></span>${ico('chevL', 'chev')}</div>`;
+  return h + `</div>`;
 }
 function vTxs() {
   const f = S.filters, list = filteredTxs();
@@ -1462,6 +1490,7 @@ function vMethods() {
   <h3 id="m-fx">الرسوم الأجنبية</h3><p>في شراء VISA بسعر أصلي بالريال، الفرق بين المخصوم والسعر يُسجَّل رسومًا فقط إذا طابق نسبة رسوم العملة الأجنبية (2% + ضريبتها = 2.3%)، وتقسيمه بين رسوم وضريبة غير معروف. غير ذلك ما يُفصل.</p>
   <h3 id="m-round">التقريب</h3><p>سطر يكرر نص الشراء وينتهي بـ«####» ومبلغه يكمّل الشراء لأقرب ريال. يُربط بالشراء للتفسير فقط. وجهته غير المحددة: ينحسب صرف تحت بند «تقريب (وجهته غير محددة)»؛ إذا حددت حساب ادخار يصير تحويلًا داخليًا وما ينحسب، وإذا جهة خيرية ينحسب تحت «تبرعات».</p>
   <h3 id="m-sms">الرسائل البنكية</h3><ul>
+  <li><b>حساب ثابت للصيغة (1.9.2)</b>: رسالة ما فيها رقم حسابك (مثل سداد فاتورة) تسألك حسابها. لما تختاره من «المراجعة» وخليت «كل رسائل … على هالحساب» معلّم، ينحفظ على الصيغة: الرسائل المنتظرة منها تمشي معها، والجاية تنحفظ عليه بدون سؤال. يستخدم بس لو الرسالة ما فيها رقم حساب معروف. تشيله من صفحة الصيغة.</li>
   <li><b>أقرب صيغة (1.9.1)</b>: الرسالة تمشي لحالها بس إذا طابقت صيغة معتمدة تمامًا: الأرقام تتغير عادي، بس الكلمات الثابتة وعدد الأسطر والبنك لازم نفسها. لو ما طابقت، بطاقتها في «المراجعة» تقولك أقرب صيغة عندك ووش الفرق (مثل «ديسمبر» بدل «نوفمبر»، أو سطر زايد). لو الفرق كلمة أو كلمتين، «حدّث الصيغة» يخلي مكانها يقبل أي كلمة (بنفس عدد الكلمات) والرسائل المنتظرة تنعاد معالجتها. ما يتحدث شي إلا بضغطتك.</li>
   <li><b>اللصق</b>: الرسائل تنفصل بالسطر الفاضي أولًا. إذا ما فيه سطر فاضي، رسالة جديدة تبدأ عند سطر أوله كلمة نوع (شراء، حوالة، سحب، إيداع، سداد…)، وأي جزء ما فيه مبلغ ولا تاريخ ولا وقت يلتصق بالرسالة اللي قبله. إذا الفصل بكلمات البداية أو فيه شك (أكثر من بداية أو تاريخ في رسالة، أو مبالغ كثيرة) يطلب التطبيق تأكيد عدد الرسائل قبل المعالجة.</li>
   <li><b>المسار (1.7.1)</b>: الرسالة (لصق أو من الصندوق) ← تحقق من رقم الطلب محليًا ← رمز تحقق؟ ← هل تطابق صيغة معتمدة؟ ← قراءة بالصيغة ← الحساب والبطاقة ← التاجر أو المستفيد ← القواعد ← المطابقة ← حفظ أو مراجعة.</li>
@@ -1509,7 +1538,7 @@ function vMethods() {
   <h3 id="m-txs">صفحة العمليات (1.7.0)</h3><ul>
   <li><b>نافذة العملية (1.8.3)</b>: الإغلاق (×) و«حفظ» في رأس النافذة، والرأس ثابت فوق وأنت نازل. تحت باقي «لا تحسبها في الصرف» و«حذف». في نافذة العمليات الجديدة من الرسائل الرأس ثابت كمان، وأزرار «تم» تحت مثل ما هي.</li>
   <li><b>صف النوع</b>: «الكل | إنفاق | دخل | تحويلات | سلف». «إنفاق» = كل اللي ينحسب صرف. «تحويلات» = التحويل بين حساباتك وسداد البطاقات والإيداع النقدي. «سلف» = السلفة اللي عطيتها وسدادها لك (ما تنحسب صرف ولا دخل).</li>
-  <li><b>يحتاج منك</b>: يظهر بس إذا فيه شي، بعدد العمليات. تحته (لما تضغطه) الأنواع اللي فيها عدد بس: بدون تصنيف، بدون مدينة، تحويلات لأشخاص ما صنفتها، نوعها غير معروف، ما راجعتها، أي محل؟، مالك البطاقة غير محدد، سداد بطاقة غير مطابق، سداد بطاقة: ينحسب؟ (1.8.2: سداد ما قررت لبطاقته). الأعداد حسب الفترة والفلاتر المعروضة، والمتجاهل بفترة ما ينعد.</li>
+  <li><b>يحتاج منك</b>: يظهر بس إذا فيه شي، بعدد العمليات. <b>(1.9.2)</b> المدينة اختيارية: «بدون مدينة (اختياري)» يطلع فلتر تحته بس ما ينعد في الرقم، ولا يوقف الاعتماد التلقائي. ولما تختار «بدون تصنيف» يطلع «أسرع: صنّف حسب المحل»: المحلات مرتبة بعدد عملياتها، وضغطة على المحل تصنّف كل عملياته (السابقة والجاية، ما عدا اللي صنفتها لعملية وحدة)، ومعها اقتراح من اسمه لو واضح. تحته (لما تضغطه) الأنواع اللي فيها عدد بس: بدون تصنيف، بدون مدينة، تحويلات لأشخاص ما صنفتها، نوعها غير معروف، ما راجعتها، أي محل؟، مالك البطاقة غير محدد، سداد بطاقة غير مطابق، سداد بطاقة: ينحسب؟ (1.8.2: سداد ما قررت لبطاقته). الأعداد حسب الفترة والفلاتر المعروضة، والمتجاهل بفترة ما ينعد.</li>
   <li><b>الفلاتر</b> (أيقونة القمع): نوع العملية (أكثر من نوع)، التصنيف (رئيسي أو فرعي) «حسب الفواتير» = نفس رقم «صرفياتك»، أو «حسب المنتجات» = كل فاتورة فيها أغراض من التصنيف (والغير مفصّل) وجنبها مبلغ الأغراض بس، نفس رقم «المنتجات». والمدينة والمجموعة والحساب والبطاقة وطريقة الدفع والمصدر. كل فلتر شغال فقاعة عليها × تشيله لحاله.</li>
   <li><b>الجزء من العملية</b>: لما الفلتر يخص جزء منها (مثل جزء سحب نقدي أو أغراض)، المبلغ يطلع «200 من 500»، ومجموع القائمة = رقم التصنيف.</li>
   <li><b>التحديد</b>: ضغطة مطوّلة على عملية، أو «تحديد» في سطر العدد. الأزرار: تصنيف، النوع، تكرار/ضرورة، ملاحظة، <b>تجاهل الموقع (1.8.0)</b>، حذف. «تجاهل الموقع» يمس اللي ينطلب لها مدينة بس (مشتريات، سحب، مصروف نقدي)، واللي لها مدينة تنشال مدينتها بعد تأكيد بعددها.</li>
@@ -2169,7 +2198,7 @@ function dataIssues() {
   const tmp = st.all('transactions').filter(t => t.classificationStatus === 'temporary' && !igC(t));
   if (tmp.length) items.push({ t: `${cnt(tmp.length, 'tr')} لأشخاص ما صنفتها`, a: `<a data-action="issueTxs" data-kind="temporary">حدد تصنيفها</a>` });
   const unc = st.all('transactions').filter(t => !igC(t) && t.transactionType !== 'Refund' && E.spendParts(st, t).some(p => p.cat === '__none'));
-  if (unc.length) items.push({ t: `${cnt(unc.length, 'op')} صرف بدون تصنيف`, a: `<a data-action="needGo" data-k="uncategorized">صنّفها</a>` }); // 1.7.0: نفس «يحتاج منك ← بدون تصنيف»
+  if (unc.length) items.push({ t: `${cnt(unc.length, 'op')} صرف بدون تصنيف`, a: `<a data-action="go" data-view="uncshops">صنّفها حسب المحل</a>` }); // 1.7.0: نفس «يحتاج منك ← بدون تصنيف»
   const oldCash = st.all('transactions').filter(isOldCash);
   if (oldCash.length && st.all('transactions').some(t => t.transactionType === 'CashWithdrawal')) items.push({ t: `${cnt(oldCash.length, 'op')} مصروف نقدي مسجل قبل التحديث. السحب صار ينحسب صرف، فإذا كانت من سحب انقلها له عشان ما تنحسب مرتين`, a: `<a data-action="issueTxs" data-kind="oldcash">راجعها</a>` });
   const ru = st.all('transactions').filter(isRoundUpUnknown).length;
@@ -2232,7 +2261,7 @@ function reviewCard(r) {
     case 'sms_no_account': {
       const accs = st.all('accounts').filter(a => a.isMine !== false && a.type !== 'cash');
       body = `<div class="small">ما عرفت أي حساب أو بطاقة تخص هذي الرسالة${r.info && (r.info.instrumentLast4 || r.info.accountLast4) ? ` (آخر أرقام: <span class="num">${esc(r.info.instrumentLast4 || r.info.accountLast4)}</span>)` : ''}. المبلغ ${num(r.info ? r.info.grossAmount : 0)}.</div>
-        <label class="f">احفظها على</label><select id="rvacc_${r.id}">${accs.filter(a => !E.isNoAcc(a)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}<option value="${E.NO_ACC}">بدون حساب (تنحسب في صرفك، ولما ترفع كشفها تندمج معه)</option></select>`;
+        <label class="f">احفظها على</label><select id="rvacc_${r.id}">${accs.filter(a => !E.isNoAcc(a)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}<option value="${E.NO_ACC}">بدون حساب (تنحسب في صرفك، ولما ترفع كشفها تندمج معه)</option></select>${(() => { const mm = st.get('messages', r.messageId), tp = mm && mm.templateId && st.get('templates', mm.templateId); if (!tp) return ''; const same = st.all('reviews').filter(x => x.status === 'open' && x.kind === 'sms_no_account' && x.id !== r.id && (st.get('messages', x.messageId) || {}).templateId === tp.id).length; return `<label class="f" style="font-weight:500;display:flex;gap:8px;align-items:center"><input type="checkbox" id="rvaccfmt_${r.id}" checked> كل رسائل «${esc(tp.name || 'هالصيغة')}» على هالحساب${same ? ` (ومعها ${cnt(same, 'msg')} تنتظر هنا)` : ''}</label>`; })()}`;
       btns = `<button class="btn p" data-action="rvAcc" data-id="${r.id}">احفظها</button><button class="btn" data-action="rvMsg" data-id="${r.id}" data-v="ignore">تجاهل</button>`;
       break;
     }
@@ -2832,6 +2861,18 @@ const A = {
     st.put('accounts', a); st.touch(); await persist(); closeSheet(); render(); toast('تم الحفظ');
   },
   editInstrument: (el, ev) => { if (ev) ev.preventDefault(); sheetInstrument(el.dataset.id); },
+  fmtAccClear: async (el) => { const st = store(), t = st.get('templates', el.dataset.id); if (!t) return; delete t.accountId; t.updatedAt = new Date().toISOString(); st.put('templates', t); st.touch(); await persist('شيل حساب الصيغة'); sheetFormat(t.id); toast('رجعت تسألك عن الحساب لرسائل هالصيغة'); },
+  uncShopPick: async (el) => {
+    const id = el.dataset.id, st = store(), m = st.get('merchants', id); if (!m) return;
+    const r = await pickCategory({ cat: null, sub: null }, { allowNone: false }); if (!r || !r.cat) return;
+    await A.uncShopSet({ dataset: { id, c: r.cat, s: r.sub || '' } });
+  },
+  uncShopSet: async (el) => {
+    const st = store(), id = el.dataset.id, m = st.get('merchants', id); if (!m) return;
+    const n = E.setMerchantCategory(st, id, el.dataset.c, el.dataset.s || null);
+    await persist('تصنيف محل'); render();
+    toast(`«${E.merchantName(m)}» صار ${catPath(el.dataset.c, el.dataset.s || null)}${n ? ` (${cnt(n, 'op')})` : ''}`);
+  },
   insMine: async (el) => { const st = store(), i = st.get('instruments', el.dataset.id); if (!i) return; i.instrumentOwner = 'me'; i.includeInPersonalSpend = true; st.put('instruments', i); st.touch(); await persist('مالك البطاقة'); render(); toast(`«${i.label}» صارت حقك`); },
   saveInstrument: async (el) => { const st = store(), i = st.get('instruments', el.dataset.id); i.instrumentOwner = $('i_owner').value; i.ownerName = $('i_oname').value.trim() || null; i.includeInPersonalSpend = $('i_inc').checked; st.put('instruments', i); st.touch(); await persist(); closeSheet(); render(); toast('تم الحفظ'); },
   editBeneficiary: (el, ev) => { if (ev) ev.preventDefault(); sheetBeneficiary(el.dataset.id); },
@@ -2995,9 +3036,13 @@ Object.assign(A, {
   },
   rvAcc: async (el) => {
     const r = store().get('reviews', el.dataset.id); if (!r) return;
-    const accId = $('rvacc_' + r.id).value;
-    if (accId === E.NO_ACC) E.ensureNoAccount(store()); // 1.8.9
-    const plan = await E.reprocessMessages(store(), [r.messageId], { forceAccount: { [r.messageId]: accId } });
+    const accId = $('rvacc_' + r.id).value, st = store();
+    if (accId === E.NO_ACC) E.ensureNoAccount(st); // 1.8.9
+    // 1.9.2: «كل رسائل هالصيغة على هالحساب»: ينحفظ على الصيغة، والرسائل المنتظرة من نفس الصيغة تمشي معها
+    let ids = [r.messageId]; const box = $('rvaccfmt_' + r.id), mm = st.get('messages', r.messageId), tp = box && box.checked && mm && mm.templateId ? st.get('templates', mm.templateId) : null;
+    if (tp) { tp.accountId = accId; tp.updatedAt = new Date().toISOString(); st.put('templates', tp); st.touch(); ids = ids.concat(st.all('reviews').filter(x => x.status === 'open' && x.kind === 'sms_no_account' && x.id !== r.id && (st.get('messages', x.messageId) || {}).templateId === tp.id).map(x => x.messageId)); }
+    const fa = {}; ids.forEach(id => { fa[id] = accId; });
+    const plan = await E.reprocessMessages(st, ids, { forceAccount: fa });
     if (plan) E.commitSms(store(), plan);
     await persist('تحديد حساب لرسالة'); render(); toast(plan ? smsSummaryText(plan.smsSummary) : 'تم');
   },
@@ -5480,6 +5525,7 @@ function sheetFormat(id) {
     <label class="f">مثال</label>${sampleBox(t)}
     ${t.role === 'tx' ? `<label class="f">كذا تنقرأ</label>${formatReadHtml(t)}
       <dl class="kv" style="margin-top:8px"><dt>المتغيرات</dt><dd>${Object.keys(t.spans || {}).map(f => fieldLabel(f, t.family)).map(esc).join('، ') || '—'}${(t.skips || []).length ? ' · نص يتغير' : ''}</dd>${t.feeMode ? `<dt>الرسوم</dt><dd>${t.feeMode === 'top' ? 'فوق المبلغ' : 'داخل المبلغ'}</dd>` : ''}</dl>` : '<p class="small muted" style="margin-top:8px">الرسائل اللي بهالشكل تنحفظ «معلومات» بدون عملية وبدون سؤال.</p>'}
+    ${t.accountId ? `<div class="drow">${ico('bank')}<div class="m small">رسائلها اللي ما فيها رقم حسابك تنحفظ على <b>${esc((st.get('accounts', t.accountId) || {}).name || '—')}</b></div><a class="small" data-action="fmtAccClear" data-id="${t.id}">شيله</a></div>` : ''}
     <div class="btns" style="margin-top:12px"><button class="btn p" data-action="fmtEdit" data-id="${t.id}">${t.role === 'tx' ? 'عدّل' : 'عرّفها عملية'}</button>${pastN ? `<button class="btn" data-action="fmtPastOpen" data-id="${t.id}">الرسائل السابقة (${pastN})</button>` : ''}<button class="btn r" data-action="fmtDelete" data-id="${t.id}">حذف الصيغة</button></div>
     ${pastN ? `<p class="small muted" style="margin-top:8px">${cnt(pastN, 'msg')} سابقة قراءتها الحالية تختلف عن هالصيغة. افتحها وحدد اللي تبيها تتعدل.</p>` : ''}`);
 }
@@ -6565,8 +6611,8 @@ const FAQ = [
     p: 'عمليات جات من الرسائل وأجّلت مراجعتها أو وصلت وأنت مشغول. المراجعة تكمّل فيها التصنيف والأغراض والمدينة والمجموعة، وما تغيّر أي رقم. (1.8.4) المصنفة من قبل ومدينتها معتمدة تنعتمد لحالها وما تنتظرك هنا.',
     s: ['من «الرئيسية» اضغط «راجعها» في بطاقة «يحتاج منك» (أو من «المراجعة»).', 'تطلع لك وحدة ورا الثانية: «احفظ وكمّل» أو «تخطّ».'], go: 'reviewc', m: 'm-newtx' },
   { id: 'tx-auto', t: 'txs', q: 'ليش بعض العمليات الجديدة ما طلعت لي؟ ووش يعني «اعتمدتها تلقائيًا»؟', k: 'اعتماد تلقائي اعتمدتها تلقائيا ما طلعت عملية جديدة مصنفة من قبل مدينة معتمدة وصلت عمليات',
-    p: 'من 1.8.4: العملية الجديدة من رسالة تنعتمد لحالها إذا تصنيفها من تصنيف حددته أنت قبل لمحلها أو للمستفيد، ولها مدينة معتمدة، وما فيها شي ينتظر قرارك (مثل «أي محل؟» أو بطاقة جديدة). تطلع لك رسالة بعددها، مثل «وصلت 5 عمليات: 3 اعتمدتها تلقائيًا»، والباقي يطلع لك عادي.',
-    n: 'الأونلاين واللي بدون موقع تطلع لك دايم. المعتمدة تلقائيًا تلقاها في «العمليات» وتعدّلها متى ما بغيت، والاعتماد ما يغيّر أي رقم.', go: 'txs', goL: 'افتح «العمليات»', m: 'm-newtx' },
+    p: 'من 1.8.4: العملية الجديدة من رسالة تنعتمد لحالها إذا تصنيفها من تصنيف حددته أنت قبل لمحلها أو للمستفيد، وما فيها شي ينتظر قرارك (1.9.2: المدينة ما عادت شرط) (مثل «أي محل؟» أو بطاقة جديدة). تطلع لك رسالة بعددها، مثل «وصلت 5 عمليات: 3 اعتمدتها تلقائيًا»، والباقي يطلع لك عادي.',
+    n: 'المعتمدة تلقائيًا تلقاها في «العمليات» وتعدّلها متى ما بغيت، والاعتماد ما يغيّر أي رقم.', go: 'txs', goL: 'افتح «العمليات»', m: 'm-newtx' },
   { id: 'tx-swipe', t: 'txs', q: 'كيف أتنقل بين العمليات بدون ما أسكّر النافذة؟', k: 'سحب تنقل يمين يسار التالية السابقة نافذة تسكير',
     p: 'وأنت فاتح عملية: اسحب يمين أو يسار للعملية اللي بعدها أو قبلها بنفس ترتيب القائمة. واسحب النافذة لتحت من فوقها عشان تسكّرها.', m: 'm-txs' },
 
@@ -6575,8 +6621,12 @@ const FAQ = [
     s: ['افتح العملية.', 'اضغط زر التصنيف اللي فوق (مكتوب عليه «بدون تصنيف» أو التصنيف الحالي).', 'اختر التصنيف. لو ما له فرعي يتحفظ على طول، ولو له فرعيات اختر واحد أو «اختره بدون فرعي».'],
     n: 'لو العملية من محل أو مستفيد: التصنيف ينطبق عليها وعلى اللي بعدها منه. الرسالة تحت فيها «والسابقة بعد» لو تبي السابقة كمان، و«هذي بس» لو تبيه لهذي العملية بس، و«+ فرعي» لو التصنيف ما له فرعي وتبي تضيف.', m: 'm-cats' },
   { id: 'cat-shop', t: 'cats', q: 'كيف أصنّف محل مرة وحدة لكل عملياته؟', k: 'محل محلات تاجر تصنيف كل عملياته مرة وحدة تلقائي',
-    s: ['افتح «المزيد» ← «المحلات».', 'اضغط المحل (وفيه فلتر «بدون تصنيف» فوق).', 'اختر «التصنيف» واضغط «حفظ».'],
-    n: 'يمشي على كل عملياته السابقة والجاية، ما عدا اللي صنفتها بيدك لعملية وحدة.', go: 'merchants', m: 'm-shops' },
+    s: ['الأسرع (1.9.2): «العمليات» ← «يحتاج منك» ← «بدون تصنيف» ← «أسرع: صنّف حسب المحل».', 'اضغط اقتراح المحل (لو طلع) أو «صنّف» واختر التصنيف.', 'أو من «المزيد» ← «المحلات»: اضغط المحل، اختر «التصنيف» واضغط «حفظ».'],
+    n: 'يمشي على كل عملياته السابقة والجاية، ما عدا اللي صنفتها بيدك لعملية وحدة.', go: 'uncshops', goL: 'افتح «صنّف حسب المحل»', m: 'm-shops' },
+  { id: 'sms-fmtacc', t: 'sms', q: 'رسائل (مثل سداد الفواتير) ما فيها رقم حساب وتسألني كل مرة، كيف أوقفها؟', k: 'الحساب غير معروف سداد فاتورة بدون رقم حساب كل مرة تسالني حساب ثابت للصيغة',
+    p: 'الرسالة اللي ما فيها رقم حسابك تسألك وش حسابها (اسأل ولا تخمّن). من 1.9.2 تقدر تجاوب مرة وحدة للصيغة كلها.',
+    s: ['افتح «المراجعة».', 'في بطاقة «الحساب غير معروف» اختر الحساب.', 'خل «كل رسائل … على هالحساب» معلّم واضغط «احفظها». الرسائل المنتظرة من نفس الصيغة تمشي معها، والجاية ما تسألك.'],
+    n: 'تشيله من «المزيد» ← «الصيغ» ← الصيغة ← «شيله». رسالة فيها رقم حساب معروف تروح لحسابها مهما كان.', go: 'reviewc', m: 'm-sms' },
   { id: 'cat-shopname', t: 'cats', q: 'اسم المحل طالع غريب، كيف أسميه باسمي؟', k: 'اسم المحل تسمية غريب غير الاسم سم المحل فاتورة',
     s: ['افتح أي عملية من المحل.', 'تحت الاسم اضغط «سمّ المحل» (أو «غيّر الاسم»).', 'اكتب الاسم واحفظ.'],
     n: 'كل عملياته السابقة والجاية تطلع باسمك، واسم الفاتورة الأصلي يبقى بخط صغير تحته.', go: 'merchants', m: 'm-shops' },
