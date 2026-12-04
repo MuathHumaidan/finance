@@ -468,8 +468,8 @@ function registerSW() {
 }
 
 /* ---------- العرض ---------- */
-const TITLES = { uncshops: 'حسب المحل', income: 'الدخل', deleted: 'المحذوفة', categories: 'التصنيفات', reviewc: 'المراجعة', teachsms: 'تعليم صيغة رسالة', messages: 'الرسائل البنكية', audit: 'سجل التعديلات', limits: 'حدود الصرف', rules: 'القواعد', home: 'الرئيسية', spend: 'صرفياتك', txs: 'العمليات', add: 'إضافة واستيراد', accounts: 'الحسابات', more: 'المزيد', review: 'مراجعة الاستيراد', teach: 'تعليم كشف جديد', merchants: 'المحلات', beneficiaries: 'المستفيدون', settings: 'الإعدادات', backup: 'استيراد وتصدير الملفات', report: 'التقرير', methods: 'طريقة الحساب', imports: 'سجل الاستيراد' };
-const NAV_OF = { uncshops: 'txs', income: 'more', deleted: 'txs', categories: 'more', reviewc: 'more', teachsms: 'reviewc', messages: 'more', audit: 'more', limits: 'more', rules: 'more', add: 'home', review: 'more', teach: 'more', imports: 'more', merchants: 'more', beneficiaries: 'accounts', settings: 'more', backup: 'more', report: 'more', methods: 'more' };
+const TITLES = { inbox: 'يحتاج منك', uncshops: 'حسب المحل', income: 'الدخل', deleted: 'المحذوفة', categories: 'التصنيفات', reviewc: 'المراجعة', teachsms: 'تعليم صيغة رسالة', messages: 'الرسائل البنكية', audit: 'سجل التعديلات', limits: 'حدود الصرف', rules: 'القواعد', home: 'الرئيسية', spend: 'صرفياتك', txs: 'العمليات', add: 'إضافة واستيراد', accounts: 'الحسابات', more: 'أنا', review: 'مراجعة الاستيراد', teach: 'تعليم كشف جديد', merchants: 'المحلات', beneficiaries: 'المستفيدون', settings: 'الإعدادات', backup: 'استيراد وتصدير الملفات', report: 'التقرير', methods: 'طريقة الحساب', imports: 'سجل الاستيراد' };
+const NAV_OF = { inbox: 'home', alerts: 'home', uncshops: 'txs', income: 'more', deleted: 'txs', categories: 'more', reviewc: 'home', teachsms: 'reviewc', messages: 'more', audit: 'more', limits: 'more', rules: 'more', add: 'home', review: 'more', teach: 'more', imports: 'more', merchants: 'more', beneficiaries: 'accounts', settings: 'more', backup: 'more', report: 'more', methods: 'more' };
 function render() {
   ensurePeriod();
   const v = S.view;
@@ -477,14 +477,14 @@ function render() {
   $('title').textContent = TITLES[v] || 'المدير المالي';
   $('backBtn').classList.toggle('hide', !(S.navStack.length || NAV_OF[v]));
   S.refunds = E.refundIndex(S.store);
-  $('undoBtn').classList.toggle('hide', !S.store.undoStack.length);
-  { const rb = $('redoBtn'); if (rb) rb.classList.toggle('hide', !S.store.redoStack.length); } // 1.7.0: «إعادة» بعد التراجع
+  $('undoBtn').classList.add('hide'); // 1.9.4: التراجع في الرسالة الصغيرة اللي تطلع تحت وفي «سجل التعديلات»
+  { const rb = $('redoBtn'); if (rb) rb.classList.add('hide'); } // 1.7.0: «إعادة» بعد التراجع
   $('fab').classList.toggle('hide', ['add', 'review', 'teach', 'imports', 'teachsms', 'fmtpast'].includes(v) || !!S.sel || !!S.gsel);
   const showPeriod = ['txs', 'report'].includes(v);
   const pb = $('periodBtn'); pb.classList.toggle('hide', !showPeriod);
   if (showPeriod) pb.innerHTML = `${ico('filter')}<span>${(v === 'txs' && S.filters.allTime) ? 'السجل التاريخي' : esc(fperiod(S.period))}</span>`;
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === (NAV_OF[v] || v)));
-  const views = Object.assign({ uncshops: vUncShops, income: vIncome, deleted: vDeleted, categories: vCategories, reviewc: vReviewCenter, teachsms: vTeachSms, messages: vMessages, audit: vAudit, limits: vLimits, rules: vRules, home: vHome, spend: vSpend, txs: vTxs, add: vAdd, accounts: vAccounts, more: vMore, review: vReview, teach: vTeach, merchants: vMerchants, beneficiaries: vBeneficiaries, settings: vSettings, backup: vBackup, report: vReport, methods: vMethods, imports: vImports }, V150);
+  const views = Object.assign({ inbox: vInbox, uncshops: vUncShops, income: vIncome, deleted: vDeleted, categories: vCategories, reviewc: vReviewCenter, teachsms: vTeachSms, messages: vMessages, audit: vAudit, limits: vLimits, rules: vRules, home: vHome, spend: vSpend, txs: vTxs, add: vAdd, accounts: vAccounts, more: vMore, review: vReview, teach: vTeach, merchants: vMerchants, beneficiaries: vBeneficiaries, settings: vSettings, backup: vBackup, report: vReport, methods: vMethods, imports: vImports }, V150);
   $('main').innerHTML = (views[v] || vHome)();
 }
 // الرجوع: كل انتقال من صفحة لصفحة (أو لفلتر جديد) ينحفظ، وزر الرجوع يرجعك لنفس المكان بنفس الفترة والفلاتر.
@@ -530,39 +530,78 @@ function accCard(a) {
 }
 function vHome() {
   const st = store();
-  const tools = `<div class="tools">${store().undoStack.length ? `<button class="txtb" data-action="undo" aria-label="تراجع">تراجع</button>` : ''}${store().redoStack.length ? `<button class="txtb" data-action="redo" aria-label="إعادة">إعادة</button>` : ''}<button data-action="go" data-view="alerts" aria-label="التنبيهات" style="position:relative">${ico('bell')}${alertsBadge()}</button><button data-action="go" data-view="reviewc" aria-label="المراجعة" style="position:relative">${ico('question')}${reviewBadge()}</button><button data-action="go" data-view="settings" aria-label="الإعدادات">${ico('gear')}</button></div>`;
+  // 1.9.4: فوق أيقونتين بس: «يحتاج منك» (كل اللي ينتظرك) والإعدادات. التراجع في الرسالة الصغيرة اللي تطلع تحت، والمساعدة في «أنا»
+  const nIn = inboxCount();
+  const tools = `<div class="tools"><button data-action="go" data-view="inbox" aria-label="يحتاج منك" style="position:relative">${ico('bell')}${nIn ? `<span class="cnt">${nIn}</span>` : ''}</button><button data-action="go" data-view="settings" aria-label="الإعدادات">${ico('gear')}</button></div>`;
   if (!st.all('transactions').length) {
     return `<div class="hero" style="padding-bottom:34px">${tools}<div class="hi">المدير المالي</div><div class="big" style="font-size:28px">ابدأ برفع أول كشف</div><div class="sub">كل شي يُقرأ ويُحفظ على جهازك فقط</div></div>${banners()}
       <div class="card empty">${icCircle({ color: PAL.blue, icon: 'upload' })}<p>ارفع كشف حساب الإنماء أو كشف البطاقة الائتمانية بصيغة Excel.</p><button class="btn p" data-action="pickFile">رفع كشف</button></div>`;
   }
   const cur = E.currentCycle(st) || S.period;
   const R = E.computePeriod(st, cur);
-  // الرئيسية للصرف فقط: كم صرفت في الدورة. الدخل والأرصدة في صفحة «الدخل» المستقلة
-  let h = `<div class="hero" style="padding-bottom:26px">${tools}<div class="hi">صرفك هذي الدورة</div><div class="big">${money(R.spend)}</div><div class="sub">${fperiod(cur)}${R.coverage.periodOpen ? ' · حتى اليوم' : ''}</div>
-    <div class="gl">
-      <div class="g" data-action="kpi" data-kind="commitments" data-p="cur">${ico('repeat')}<div><div class="l">الالتزامات الدائمة</div><div class="v">${money(R.commitments)}</div></div></div>
-      ${homeForecastTile()}
-    </div></div>`;
+  // 1.9.4: الرئيسية تجاوب سؤال واحد: «وين وصلت هالدورة؟». التوقع والأقساط في «صرفياتك»
+  let h = `<div class="hero homehero">${tools}${homeRing(st, cur, R)}</div>`;
   h += banners({ updateOnly: true });
-  // 1.9.0: «يحتاج منك» بطاقة وحدة: العمليات الجديدة + اللي ناقص عشان تكتمل الأرقام (كانت بانر + بطاقة منفصلة)
-  h += alertCard(R, cur);
+  h += needLine(R);
   if ((settings().placeCategories || []).some(id => st.get('categories', id)) && !S.placeLater) h += `<div class="banner w"><div>تصنيفات منتجات أضفتها قبل: اختر مكانها في قائمة التصنيفات الموحدة.</div><button class="btn" data-action="placeOpen">اختر</button></div>`;
-  h += homeAlerts();
-  // صرفك الأسبوعي
-  const wk = E.weekOf(E.todayISO()), ser = E.spendSeries(st, wk, 'day');
-  h += `<div class="card"><h2 class="soft">صرفك الأسبوعي</h2>${periodBox(wk, ser.total, { nav: false, action: 'weekToSpend' })}${chartSvg(ser, wk, { compact: true, action: 'weekToSpend' })}${cmpPill(E.comparePeriods(st, wk), wk)}
-    <div class="linkrow" data-action="go" data-view="spend">${ico('chart')}<span>جميع صرفياتك</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`;
-  const ls = E.limitsStatus(st, cur, R);
-  if (ls.length) h += `<div class="card"><h2 class="soft">حدود الصرف</h2>${limitBars(ls.slice(0, 4))}<div class="linkrow" data-action="go" data-view="limits">${ico('wallet')}<span>كل الحدود</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`;
   // آخر العمليات
   const recent = st.all('transactions').slice().sort(sortTx).slice(0, 5);
-  h += `<div class="card"><h2 class="soft">آخر العمليات</h2>${recent.map(t => txRow(t, true)).join('')}
-    <div class="linkrow" data-action="allTxs">${ico('list')}<span>جميع العمليات</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`;
+  h += `<div class="card"><h2 class="soft">آخر العمليات<span class="sp"></span><a data-action="allTxs" class="hlink">الكل</a></h2>${recent.map(t => txRow(t, true)).join('')}</div>`;
+  // صرفك هالأسبوع: صغير تحت
+  const wk = E.weekOf(E.todayISO()), ser = E.spendSeries(st, wk, 'day');
+  h += `<div class="card wkmini" data-action="weekToSpend"><div class="wkh"><span class="soft">هالأسبوع</span><b>${money(ser.total)}</b><span class="sp"></span>${ico('chevL', 'chev')}</div>${chartSvg(ser, wk, { compact: true, action: 'weekToSpend' })}</div>`;
   h += banners({ slim: true });
   return h;
 }
-// «يحتاج منك» (كان «تقريرك المالي غير مكتمل» قبل 1.9.0): كل اللي يحتاج قرارك عشان تكتمل الأرقام
-function alertCard(R, cur) {
+// 1.9.4: حلقة الرئيسية: صرفك هالدورة مقارنة بمعدل دوراتك السابقة لنفس اليوم من الدورة (مقارنة، مو ميزانية)
+function cyclePace(st, cur) {
+  const today = E.todayISO(); if (!cur || cur.start > today) return null;
+  return st.cached('pace:' + today + ':' + cur.start, () => {
+    const end = today < cur.end ? today : cur.end, elapsed = E.daysBetween(cur.start, end) + 1, totalDays = E.daysBetween(cur.start, cur.end) + 1;
+    const hist = E.completeCycles(st, today, 3);
+    const spendOf = (p) => E.computePeriod(st, Object.assign({ kind: 'custom' }, p)).spend;
+    const rows = hist.map(c => { const len = E.daysBetween(c.start, c.end) + 1; return { cycle: c, same: spendOf({ start: c.start, end: E.addDays(c.start, Math.min(elapsed, len) - 1) }), full: spendOf({ start: c.start, end: c.end }) }; });
+    const avg = (k) => rows.length ? E.round2(rows.reduce((s, r) => s + r[k], 0) / rows.length) : 0;
+    return { elapsed, totalDays, rows, avgSame: avg('same'), avgFull: avg('full') };
+  });
+}
+function homeRing(st, cur, R) {
+  let P = null; try { P = cyclePace(st, cur); } catch (e) { console.error(e); }
+  const today = E.todayISO(), open = cur.end >= today;
+  const left = open ? E.daysBetween(today, cur.end) + 1 : 0;
+  const has = P && P.rows.length && P.avgSame > 0;
+  const diff = has ? Math.round((R.spend - P.avgSame) / P.avgSame * 100) : 0;
+  const over = has && diff > 3;
+  // الحلقة: كم صرفت من معدل دورتك كاملة، وإذا ما فيه دورات سابقة: كم مضى من أيام الدورة
+  const frac = has && P.avgFull > 0 ? R.spend / P.avgFull : P ? P.elapsed / P.totalDays : 0;
+  const C = 2 * Math.PI * 88, f = Math.max(0, Math.min(1, frac));
+  const ring = `<svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" class="trk"/><circle cx="100" cy="100" r="88" class="val ${over ? 'over' : ''}" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 100 100)"/></svg>`;
+  const cmp = !has ? (P && !P.rows.length ? 'المقارنة تطلع بعد أول دورة كاملة' : '') : Math.abs(diff) <= 3 ? 'قريب من معدلك لنفس اليوم' : `${diff < 0 ? 'أقل' : 'أكثر'} من معدلك لنفس اليوم بـ <span class="num">${Math.abs(diff)}٪</span>`;
+  const payday = settings().cycleMode === 'calendar' ? 'على نهاية الشهر' : 'على الراتب';
+  return `<div class="ringbox" data-action="go" data-view="spend">${ring}<div class="rin"><div class="hi">صرفت هالدورة</div><div class="big">${money(R.spend)}</div><div class="sub">${fperiod(cur)}</div></div></div>
+    ${cmp ? (has ? `<button class="pacepill ${over ? 'over' : ''}" data-action="paceInfo">${cmp}</button>` : `<div class="pacepill quiet">${cmp}</div>`) : ''}
+    ${open ? `<div class="sub" style="margin-top:8px">باقي ${left === 1 ? 'يوم واحد' : left === 2 ? 'يومين' : `<span class="num">${left}</span> يوم`} ${payday}</div>` : ''}`;
+}
+function sheetPaceInfo() {
+  const st = store(), cur = E.currentCycle(st) || S.period, R = E.computePeriod(st, cur), P = cyclePace(st, cur);
+  if (!P) return;
+  openSheet(`<h3>مقارنة بمعدلك<span class="sp"></span><button class="close" data-action="closeSheet">×</button></h3>
+    <p class="small">هذي مقارنة بس، مو ميزانية. نقارن صرفك في أول <b>${P.elapsed}</b> يوم من هالدورة مع صرفك في أول ${P.elapsed} يوم من ${P.rows.length === 1 ? 'آخر دورة مكتملة' : P.rows.length === 2 ? 'آخر دورتين مكتملتين' : 'آخر ' + P.rows.length + ' دورات مكتملة'}.</p>
+    <div class="card rows" style="box-shadow:none;padding:0">
+      ${rowR('', 'هالدورة لين اليوم', money(R.spend))}
+      ${rowR('', `معدلك لنفس اليوم`, money(P.avgSame))}
+      ${rowR('', 'معدل دورتك كاملة', money(P.avgFull), '', 'الحلقة تمتلي على هالرقم')}
+    </div>
+    <div class="list" style="margin-top:8px">${P.rows.map(r => `<div class="it" style="cursor:default"><div class="m"><div class="t">${fperiod(r.cycle)}</div><div class="s">أول ${P.elapsed} يوم: ${fmt(r.same)} · كاملة: ${fmt(r.full)}</div></div></div>`).join('')}</div>
+    <div class="btns" style="margin-top:12px"><button class="btn p" data-action="closeSheet">تم</button></div>`);
+}
+// 1.9.4: «يحتاج منك» سطر واحد في الرئيسية يفتح الصندوق
+function needLine(R) {
+  const n = needItems(R).total; if (!n) return '';
+  return `<div class="card needline" data-action="go" data-view="inbox"><span class="ic">${ico('question')}</span><div class="t">${n === 1 ? 'شي واحد يحتاجك' : n === 2 ? 'شيئين يحتاجونك' : `<span class="num">${n}</span> ${n <= 10 ? 'أشياء تحتاجك' : 'شي يحتاجك'}`}</div><span class="go">راجعها ${ico('chevL', 'chev')}</span></div>`;
+}
+// كل اللي يحتاج قرارك عشان تكتمل الأرقام (كانت بطاقة «يحتاج منك» في الرئيسية قبل 1.9.4)
+function needItems(R) {
   const st = store(), items = [];
   const unk = st.all('transactions').filter(t => t.transactionType === 'Unknown');
   if (unk.length) items.push(`${cnt(unk.length, 'op')} نوعها غير معروف (${fmt(E.round2(unk.reduce((s, t) => s + t.grossAmount, 0)))})، والخارجة منها داخلة في صرفك. <a data-action="issueTxs" data-kind="unclassified_all">صنّفها</a>`);
@@ -571,19 +610,34 @@ function alertCard(R, cur) {
   if (unc && unc.amount) items.push(`صرف بدون تصنيف هذي الدورة (${fmt(unc.amount)}). <a data-action="go" data-view="uncshops">صنّفها حسب المحل</a>`);
   const ru = st.all('transactions').filter(isRoundUpUnknown).length;
   if (ru) items.push(`وجهة التقريب غير محددة (${cnt(ru, 'op')}). <a data-action="setRoundUp">حددها</a>`);
-  // 1.9.0: سؤال المالك يتجاوب بضغطة (حقي)، و«لا» تفتح التفاصيل (اسم صاحبها وهل تنحسب)
   st.all('instruments').filter(i => i.instrumentOwner === 'unknown').forEach(i => items.push(`«${esc(i.label)}» حقك؟ <span class="qa"><button class="btn sm p" data-action="insMine" data-id="${i.id}">إيه حقي</button><button class="btn sm" data-action="editInstrument" data-id="${i.id}">لا</button></span>`));
   st.all('accounts').filter(a => a.type === 'unknown' && !a.autoCreated).forEach(a => items.push(`نوع «${esc(a.name)}» غير محدد. <a data-action="editAccount" data-id="${a.id}">حدده</a>`));
   st.all('imports').filter(i => i.balanceValidated === false).forEach(i => items.push(`كشف «${esc(i.filename)}» يحتاج مراجعة: الرصيد ما تطابق.`));
-  const nd = mdReviews().length; // 1.8.0
+  const sc = E.shopChoiceTxs(st).length;
+  if (sc) items.unshift(`${sc === 1 ? 'فاتورة وحدة تحتمل' : cnt(sc, 'op') + ' تحتمل'} أكثر من محل. <a data-action="go" data-view="reviewc">اختر المحل</a>`);
+  const wd = weakDups().length;
+  if (wd) items.unshift(`${wd === 1 ? 'رسالة وحدة انحسبت' : wd + ' رسائل انحسبت'} «مكررة» بدون دليل حاسم. <a data-action="go" data-view="reviewc">قرر</a>`);
+  const pf = pendingFormats().length;
+  if (pf) items.unshift(`${pf === 1 ? 'شكل رسالة ينتظر' : pf + ' أشكال رسائل تنتظر'} اعتمادك. <a data-action="go" data-view="formats">افتحها</a>`);
+  const nd = mdReviews().length;
   if (nd) items.unshift(`${nd === 1 ? 'عملية وحدة جات من مصدرين وفيها اختلاف' : cnt(nd, 'op') + ' جات من مصدرين وفيها اختلاف'}، تنتظر قرارك. <a data-action="mdGo">راجعها</a>`);
   const nr = openReviews().filter(r => r.kind !== 'merge_diff').length;
-  if (nr) items.unshift(`${nr === 1 ? 'رسالة وحدة تحتاج' : nr === 2 ? 'رسالتان تحتاجان' : nr + ' رسائل تحتاج'} قرارك. <a data-action="go" data-view="reviewc">افتح المراجعة</a>`);
-  const nU = E.unreviewedTxs(st).length; // 1.9.0: العمليات الجديدة صارت جزء من «يحتاج منك»
-  if (!items.length && !nU) return '';
-  const total = items.length + (nU ? 1 : 0);
-  const first = items.slice(0, nU ? 2 : 3), rest = items.slice(nU ? 2 : 3);
-  return `<div class="card alertcard"><div class="row"><span class="ic">${ico('question')}</span><div style="flex:1;min-width:0"><div class="t">يحتاج منك <span class="cntpill">${total}</span></div>${nU ? `<div class="nurow"><span>${nU === 1 ? 'عملية جديدة' : cnt(nU, 'op') + ' جديدة'} تحتاج نظرة</span><button class="btn p sm" data-action="flowResume">راجعها</button></div>` : ''}${first.length ? `<ul>` : ''}${first.map(i => `<li>${i}</li>`).join('')}${first.length ? `</ul>` : ''}${rest.length ? `<details class="more" style="margin-top:0"><summary class="go">و${rest.length === 1 ? 'تنبيه واحد آخر' : rest.length === 2 ? 'تنبيهان آخران' : rest.length + ' تنبيهات أخرى'}</summary><ul>${rest.map(i => `<li>${i}</li>`).join('')}</ul></details>` : ''}</div></div></div>`;
+  if (nr) items.unshift(`${nr === 1 ? 'رسالة وحدة تحتاج' : nr === 2 ? 'رسالتان تحتاجان' : nr + ' رسائل تحتاج'} قرارك. <a data-action="go" data-view="reviewc">افتحها</a>`);
+  const nU = E.unreviewedTxs(st).length;
+  return { items, nU, total: items.length + (nU ? 1 : 0) };
+}
+function inboxR() { const st = store(), cur = E.currentCycle(st) || S.period; return E.computePeriod(st, cur); }
+const inboxCount = () => { try { return needItems(inboxR()).total + activeAlerts().length; } catch (e) { console.error(e); return 0; } };
+// 1.9.4: صندوق واحد لكل اللي ينتظرك: القرارات أول، بعدها التنبيهات
+function vInbox() {
+  const N = needItems(inboxR()), al = activeAlerts();
+  let h = '';
+  if (N.nU) h += `<div class="card needcard"><div class="nurow"><span>${N.nU === 1 ? 'عملية جديدة' : cnt(N.nU, 'op') + ' جديدة'} تحتاج نظرة</span><button class="btn p" data-action="flowResume">راجعها</button></div><div class="small muted">تطلع لك وحدة ورا الثانية: تصنيفها وأغراضها.</div></div>`;
+  if (N.items.length) h += `<div class="card"><h2 class="soft">يحتاج قرارك <span class="cntpill">${N.items.length}</span></h2><div class="list inbox">${N.items.map(i => `<div class="it" style="cursor:default"><span class="dotw"></span><div class="m"><div class="t" style="font-weight:500">${i}</div></div></div>`).join('')}</div></div>`;
+  if (al.length) h += `<div class="card"><h2 class="soft">تنبيهات <span class="sp"></span><a data-action="go" data-view="alerts" class="hlink">إدارتها</a></h2><div class="list">${al.map(a => `<div class="it" data-action="alertOpen" data-id="${esc(a.id)}"><div class="m"><div class="t">${esc(a.title)}</div><div class="s">${esc(a.body)}</div></div>${ico('chevL', 'chev')}</div>`).join('')}</div></div>`;
+  if (!h) h = `<div class="card empty">${icCircle({ color: PAL.green, icon: 'spark' })}<p><b>ما فيه شي ينتظرك</b><br><span class="muted">أي شي يحتاج قرارك يطلع هنا.</span></p></div>`;
+  h += `<div class="linkrow card" data-action="go" data-view="reviewc">${ico('list')}<span>المراجعة بالتفصيل</span><span class="sp"></span>${ico('chevL', 'chev')}</div>`;
+  return h;
 }
 
 /* ---------- الدخل (مستقل عن الصرف) ---------- */
@@ -752,6 +806,19 @@ function cardList(R) {
     return row;
   }).join('')}</div>`;
 }
+// 1.9.4: التوقع والحدود انتقلت من الرئيسية لهنا، وتطلع بس للدورة الحالية
+const isCurCycle = (st, p) => { const c = E.currentCycle(st); return !!c && pkindOf(p) === 'cycle' && p.start === c.start; };
+function spendForecastRow(st, p) {
+  if (!isCurCycle(st, p)) return '';
+  let fc = null; try { fc = cachedFc(); } catch (e) { console.error(e); }
+  if (!fc) return '';
+  return `<div class="r" data-action="go" data-view="forecast"><span class="dir x">${ico('trend')}</span><div class="l">لو كملت بنفس المعدل${fc.confidence === 'low' ? ' <span class="b" style="font-size:11px">تقديري</span>' : ''}<div class="s">بتوصل تقريبًا لهالرقم آخر الدورة (مع الأقساط والفواتير الجاية)</div></div><div class="v">≈ ${money(fc.total)}</div></div>`;
+}
+function spendLimitsCard(st, p) {
+  if (!isCurCycle(st, p)) return '';
+  const ls = E.limitsStatus(st, p, E.computePeriod(st, p));
+  return ls.length ? `<div class="card"><h2 class="soft">حدود الصرف<span class="sp"></span><a data-action="go" data-view="limits" class="hlink">الكل</a></h2>${limitBars(ls.slice(0, 4))}</div>` : '';
+}
 function vSpend() {
   const st = store();
   if (!st.all('transactions').length) return `<div class="card empty">ما فيه عمليات للحين. <br><button class="btn p" data-action="pickFile">رفع كشف</button></div>`;
@@ -782,7 +849,8 @@ function vSpend() {
     const row = (dir, label, val, kind, sub, cls) => `<div class="r ${cls || ''}" ${kind ? `data-action="kpi" data-kind="${kind}"` : ''}>${dir}<div class="l">${label}${sub ? `<div class="s">${sub}</div>` : ''}</div><div class="v">${val}</div></div>`;
     h += `<div class="card rows">
       ${row(`<span class="dir o">${ico('out')}</span>`, 'الإنفاق الحقيقي', money(R.spend), 'spend', spendSub)}
-      ${row(`<span class="dir x">${ico('repeat')}</span>`, 'الالتزامات الدائمة', money(R.commitments), 'commitments', cnt(R.commitmentItems.length, 'op'))}
+      ${row(`<span class="dir x">${ico('repeat')}</span>`, 'الأقساط والفواتير الثابتة', money(R.commitments), 'commitments', cnt(R.commitmentItems.length, 'op'))}
+      ${spendForecastRow(st, p)}
       <details class="more"><summary>أرقام أكثر</summary>
       ${row(`<span class="dir w">${ico('out')}</span>`, 'منه عمليات نوعها غير معروف', money(R.unclassifiedOut), 'unclassified_out', R.unclassifiedOutCount ? `${cnt(R.unclassifiedOutCount, 'op')}${R.roundUpUnknownCount ? `، منها تقريب ${fmt(R.roundUpUnknown)}` : ''}` : 'لا يوجد', 'sub')}
       ${row(`<span class="dir o">${ico('cash')}</span>`, 'منه سحب نقدي', money(R.cashWithdrawals), 'cash', R.cashWithdrawalsCount ? cnt(R.cashWithdrawalsCount, 'op') : 'لا يوجد', 'sub')}
@@ -792,6 +860,7 @@ function vSpend() {
       ${row(`<span class="dir x">${ico('receipt')}</span>`, 'دفعت رسوم', money(R.fees), 'fees', 'معلومة بس: كل رسوم محسوبة مع عمليتها وتصنيفها', 'sub')}
       </details></div>`;
   }
+  if (!sel) h += spendLimitsCard(st, p);
   h += `<div class="card"><h2 class="soft">وين راحت الدراهم؟</h2>`;
   if (sel && bucket === 'day') {
     const list = st.all('transactions').filter(t => (t.transactionDate || t.postingDate) === sel).sort(sortTx);
@@ -813,7 +882,7 @@ function vSpend() {
 
 /* ---------- العمليات ---------- */
 // 1.7.0: أسماء أوضح («تصنيف مؤقت» ← «تحويلات لأشخاص ما صنفتها»، «خارج ما عُرف نوعه» ← «نوعها غير معروف»)
-const KIND_L = { all: 'الكل', spend: 'إنفاق', income: 'دخل', internal: 'تحويلات داخلية', card: 'سداد بطاقات', card_unmatched: 'سداد بطاقة غير مطابق', card_ask: 'سداد بطاقة: ينحسب؟', unclassified_out: 'نوعها غير معروف (طالعة)', unclassified_in: 'نوعها غير معروف (داخلة)', unclassified_all: 'نوعها غير معروف', temporary: 'تحويلات لأشخاص ما صنفتها', uncategorized: 'بدون تصنيف', commitments: 'الالتزامات الدائمة', roundup: 'تقريب', unowned: 'مالك الأداة غير محدد', fees: 'فيها رسوم', excluded: 'ما تنحسب في الصرف', cash: 'سحب نقدي', refunds: 'استردادات', transfers: 'تحويلات', loans: 'سلف' };
+const KIND_L = { all: 'الكل', spend: 'إنفاق', income: 'دخل', internal: 'تحويلات داخلية', card: 'سداد بطاقات', card_unmatched: 'سداد بطاقة غير مطابق', card_ask: 'سداد بطاقة: ينحسب؟', unclassified_out: 'نوعها غير معروف (طالعة)', unclassified_in: 'نوعها غير معروف (داخلة)', unclassified_all: 'نوعها غير معروف', temporary: 'تحويلات لأشخاص ما صنفتها', uncategorized: 'بدون تصنيف', commitments: 'الأقساط والفواتير الثابتة', roundup: 'تقريب', unowned: 'مالك الأداة غير محدد', fees: 'فيها رسوم', excluded: 'ما تنحسب في الصرف', cash: 'سحب نقدي', refunds: 'استردادات', transfers: 'تحويلات', loans: 'سلف' };
 function matchKind(t, kind) {
   const st = store();
   switch (kind) {
@@ -943,7 +1012,7 @@ function activeFilterChips(f) {
   if (f.cityId) add('cityId', 'المدينة: ' + cityName(f.cityId) + (f.cityMode === 'withGps' ? ' (مع اقتراحات الموقع)' : ''));
   if (f.noCity) add('noCity', 'بدون مدينة');
   if (f.groupId) { const g = st.get('groups', f.groupId); add('groupId', 'المجموعة: ' + (g ? g.name : '—')); }
-  if (f.rate) add('rate', f.label || 'الإنفاق المتغير');
+  if (f.rate) add('rate', f.label || 'صرفك اليومي');
   if (f.savings) add('savings', 'مؤهل للتوفير' + (f.savingsCat ? ': ' + bucketName(f.savingsCat) : ''));
   if (f.txIds) add('txIds', f.label || 'عمليات محددة');
   if (S.q.trim()) add('q', `بحث: «${S.q.trim()}»`);
@@ -1180,38 +1249,36 @@ function vBeneficiaries() {
 
 /* ---------- المزيد ---------- */
 function vMore() {
-  // 1.8.0: نفس الصفحات، كل وحدة بضغطة، تحت خمس عناوين
+  // 1.9.4: «أنا» بدل «أنا»: نفس الصفحات تحت أربع مجموعات. اللي ينتظرك صار في 🔔 بالرئيسية
   const item = (view, t, sub, icon, color) => `<div class="it" data-action="go" data-view="${view}">${icCircle({ color: color || PAL.blue, icon }, 's')}<div class="m"><div class="t">${t}</div><div class="s">${sub}</div></div>${ico('chevL', 'chev')}</div>`;
   const sec = (title, rows) => `<div class="card moresec"><h2 class="soft">${title}</h2><div class="list">${rows.join('')}</div></div>`;
-  const nR = reviewCount(), nA = activeAlerts().length, nF = pendingFormats().length;
-  return banners() + sec('يحتاج منك', [
-    item('reviewc', 'المراجعة' + (nR ? ` <span class="cnt">${nR}</span>` : ''), 'العمليات الجديدة، الرسائل، والبيانات اللي تحتاج قرارك', 'question', PAL.orange),
-    item('alerts', 'التنبيهات' + (nA ? ` <span class="cnt">${nA}</span>` : ''), 'حدود، التزامات قريبة، اشتراكات محتملة، ارتفاع غير معتاد', 'bell', PAL.orange),
-  ]) + sec('تحليلك', [
-    item('insights', 'التحليل والتخطيط', 'التوقع، السيولة، الالتزامات، التوفير، المقارنات، السنوي، المدن، المنتجات، المجموعات', 'trend', PAL.violet),
-    item('income', 'الدخل', 'دخلك والفائض وأرصدة حساباتك، مستقل عن الصرف', 'income', PAL.green),
-    item('stores', 'المتاجر والمنتجات', 'وين أرخص محل لكل منتج، وأسعار شفتها أو جتك من غيرك', 'store', PAL.aqua),
-    item('report', 'التقرير', 'تقرير الفترة المختارة، للطباعة أو الحفظ PDF', 'doc', PAL.violet),
-    item('limits', 'حدود الصرف', 'حد لكل تصنيف (حسب الفواتير أو المنتجات) أو للإنفاق الكلي', 'wallet', PAL.green),
-    item('outside', 'مبالغ غير محسوبة في الصرفيات', 'اللي ما دخل في رقم الصرف، وليش', 'swap', PAL.gray),
-  ]) + sec('رسائل البنك', [
+  const nF = pendingFormats().length, nIn = inboxCount();
+  return (nIn ? `<div class="card needline" data-action="go" data-view="inbox"><span class="ic">${ico('question')}</span><div class="t">يحتاج منك <span class="num">${nIn}</span></div><span class="go">افتح ${ico('chevL', 'chev')}</span></div>` : '') + sec('تحليلك', [
+    item('insights', 'التحليل والتخطيط', 'التوقع، السيولة، الأقساط، التوفير، المقارنات، السنوي، المدن، المنتجات', 'trend', PAL.violet),
+    item('income', 'الدخل', 'دخلك والفائض وأرصدة حساباتك', 'income', PAL.green),
+    item('report', 'التقرير', 'تقرير الفترة للطباعة أو الحفظ PDF', 'doc', PAL.violet),
+    item('stores', 'المتاجر والمنتجات', 'وين أرخص محل لكل منتج', 'store', PAL.aqua),
+    item('outside', 'مبالغ ما تنحسب في الصرف', 'اللي ما دخل في رقم الصرف، وليش', 'swap', PAL.gray),
+  ]) + sec('بياناتك', [
+    item('merchants', 'المحلات', 'سمّ المحل وصنّفه مرة، وادمج المكرر', 'store', PAL.blue),
+    item('categories', 'التصنيفات', 'الرئيسية والفرعية', 'grid', PAL.blue),
+    item('beneficiaries', 'المستفيدون', 'تحويلاتك للأشخاص وحساباتك', 'people', PAL.blue),
     item('messages', 'الرسائل البنكية', 'لصق وجلب الرسائل وسجلها', 'msg', PAL.blue),
-    item('formats', 'الصيغ' + (nF ? ` <span class="cnt">${nF}</span>` : ''), 'صيغ الرسائل المعتمدة: الرسالة تنقرأ بس إذا طابقت صيغة', 'msg', PAL.green),
-    item('banks', 'البنوك', 'سمّ كل بنك، وشوف صيغه وأشكال تواريخه، وتجاهل مرسل مو بنك', 'bank', PAL.aqua),
-    item('smswords', 'كلمات قراءة الرسائل', 'كلمات الاقتراح (نوع الرسالة واسم المحل) ووسيلة الدفع', 'msg', PAL.blue),
-  ]) + sec('تنظيم بياناتك', [
-    item('merchants', 'المحلات', 'سمّ المحل وصنّفه مرة ويتطبق على كل عملياته، وادمج المكرر', 'store', PAL.magenta),
-    item('beneficiaries', 'المستفيدون', 'تحويلاتك للأشخاص وحساباتك', 'people', PAL.yellow),
-    item('categories', 'التصنيفات', 'أضف وعدّل واحذف التصنيفات الرئيسية والفرعية', 'grid', PAL.orange),
-    item('rules', 'القواعد', 'صنّف تلقائيًا حسب التاجر أو المستفيد أو النص أو المبلغ', 'repeat', PAL.violet),
-    item('ignore', 'الفترات', 'مدينة أو مجموعة أو تجاهل علامات، من تاريخ لتاريخ', 'cal', PAL.gray),
+    item('formats', 'صيغ الرسائل' + (nF ? ` <span class="cnt">${nF}</span>` : ''), 'الرسالة تنقرأ بس إذا طابقت صيغة معتمدة', 'msg', PAL.blue),
+    item('banks', 'البنوك', 'أسماء البنوك وصيغها، وتجاهل مرسل مو بنك', 'bank', PAL.blue),
+    item('smswords', 'كلمات قراءة الرسائل', 'كلمات نوع الرسالة واسم المحل ووسيلة الدفع', 'msg', PAL.blue),
+  ]) + sec('أدوات', [
+    item('limits', 'حدود الصرف', 'حد لتصنيف أو للصرف كله', 'wallet', PAL.green),
+    item('rules', 'القواعد', 'صنّف تلقائيًا حسب المحل أو المستفيد أو النص أو المبلغ', 'repeat', PAL.green),
+    item('ignore', 'الفترات', 'مدينة أو مجموعة أو تجاهل، من تاريخ لتاريخ', 'cal', PAL.green),
+    item('groups', 'المجموعات', 'سفرة أو مناسبة: اجمع عملياتها تحت اسم واحد', 'tag', PAL.green),
   ]) + sec('التطبيق', [
+    item('backup', 'استيراد وتصدير الملفات', 'النسخة الاحتياطية، رفع كشف البنك، الفواتير، التصدير', 'shield', PAL.gray),
     item('settings', 'الإعدادات', 'الدورة، يوم الراتب، أسماؤك، وجهة التقريب', 'gear', PAL.gray),
-    item('backup', 'استيراد وتصدير الملفات', 'النسخة الاحتياطية، رفع كشف البنك، سجل الاستيراد، فاتورة الشراء، مشاركة الأسعار، والتصدير المختار', 'shield', PAL.green),
+    item('faq', 'المساعدة', 'كيف تسوي أي شي، مع بحث', 'question', PAL.gray),
+    item('methods', 'طريقة الحساب', 'كيف ينحسب كل رقم', 'chart', PAL.gray),
     item('audit', 'سجل التعديلات', 'كل تعديل مع التراجع والإعادة', 'list', PAL.gray),
-    item('methods', 'طريقة الحساب', 'كيف ينحسب كل رقم', 'chart', PAL.blue),
-    item('faq', 'الأسئلة الشائعة', 'كيف تسوي أي شي، مع بحث', 'question', PAL.blue),
-  ]) + `<div class="muted small" style="text-align:center" data-action="go" data-view="settings">الإصدار ${E.version} · البيانات على هذا الجهاز فقط</div>`;
+  ]) + banners({ slim: true }) + `<div class="muted small" style="text-align:center" data-action="go" data-view="settings">الإصدار ${E.version} · البيانات على هذا الجهاز فقط</div>`;
 }
 function vMerchants() {
   const st = store();
@@ -1234,7 +1301,8 @@ function vSettings() {
   const s = settings();
   const dest = s.roundUpDestination || { kind: 'unknown' };
   const destLabel = dest.kind === 'account' ? 'حساب: ' + ((accOf(dest.accountId) || {}).name || '') : dest.kind === 'charity' ? 'جهة خيرية (تبرعات)' : 'غير محددة';
-  return `${updateCard()}<div class="card"><h2>الدورة المالية</h2>
+  // 1.9.4: المساعدة انتقلت من أعلى الرئيسية لهنا (ولـ«أنا»)
+  return `${updateCard()}<div class="card linkcard"><div class="linkrow" data-action="go" data-view="faq">${ico('question')}<span>المساعدة: كيف تسوي أي شي</span><span class="sp"></span>${ico('chevL', 'chev')}</div><div class="linkrow" data-action="go" data-view="methods">${ico('chart')}<span>طريقة الحساب</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div><div class="card"><h2>الدورة المالية</h2>
     <div class="seg"><button class="${s.cycleMode === 'salary' ? 'on' : ''}" data-action="setCycleMode" data-v="salary">دورة الراتب</button><button class="${s.cycleMode === 'calendar' ? 'on' : ''}" data-action="setCycleMode" data-v="calendar">الشهر الميلادي</button></div>
     <label class="f">يوم الراتب الافتراضي (يُستخدم إذا ما وُجد الراتب)</label><input type="number" id="payday" min="1" max="31" value="${s.defaultPayday}">
     <p class="small muted">الدورة تبدأ من تاريخ عملية الراتب نفسها، وكل عمليات ذاك اليوم تدخل في الدورة الجديدة. المكافأة والاسترداد والتحويل الداخلي ما تبدأ دورة.</p></div>
@@ -1293,7 +1361,7 @@ function catFormHtml(c, parentId, full, keep) {
       <div><label class="f">الضرورة</label><select id="ce_nec">${inh}${opt('essential', 'ضروري', cur('defaultNecessityType'))}${opt('discretionary', 'كمالي', cur('defaultNecessityType'))}</select></div>
       <div><label class="f">التزام دائم</label><select id="ce_commit">${inh}${opt('true', 'نعم', cur('isCommitment'))}${opt('false', 'لا', cur('isCommitment'))}</select></div>
       <div><label class="f">يدخل فرص التوفير</label><select id="ce_save">${inh}${opt('true', 'نعم', cur('savingsEligible'))}${opt('false', 'لا', cur('savingsEligible'))}</select></div></div>
-      <p class="small muted">«التزام دائم» يدخل «الالتزامات الدائمة» (ما يحتاج تكون متكررة). المحل أو المستفيد أو العملية نفسها تقدر تغيّره لها.</p>`;
+      <p class="small muted">«التزام دائم» يدخل «الأقساط والفواتير الثابتة» (ما يحتاج تكون متكررة). المحل أو المستفيد أو العملية نفسها تقدر تغيّره لها.</p>`;
   }
   return h;
 }
@@ -1364,13 +1432,13 @@ function vReport() {
   const covTxt = (l) => l.map(n => `«${esc(n.name)}» من ${fdate(n.from)} إلى ${fdate(n.to)}`).join('، ');
   if (R.coverage.notes.length) h += `<p class="small"><b>ملاحظة:</b> قد تكون بيانات هذه الفترة غير مكتملة: ما فيه كشف يغطي ${covTxt(R.coverage.notes)}. رسائل البنك يمكن غطت هالأيام.</p>`;
   h += `<h2>الملخص</h2><div class="rk"><div><div class="l">الدخل المؤكد</div><div class="v">${num(R.income)}</div></div><div><div class="l">الإنفاق الحقيقي</div><div class="v">${num(R.spend)}</div></div><div><div class="l">الفائض</div><div class="v">${num(R.surplus)}</div></div>
-    <div><div class="l">منه نوعه غير معروف</div><div class="v">${num(R.unclassifiedOut)}</div></div><div><div class="l">داخل غير مصنف</div><div class="v">${num(R.unclassifiedIn)}</div></div><div><div class="l">الالتزامات الدائمة</div><div class="v">${num(R.commitments)}</div></div>
+    <div><div class="l">منه نوعه غير معروف</div><div class="v">${num(R.unclassifiedOut)}</div></div><div><div class="l">داخل غير مصنف</div><div class="v">${num(R.unclassifiedIn)}</div></div><div><div class="l">الأقساط والفواتير الثابتة</div><div class="v">${num(R.commitments)}</div></div>
     <div><div class="l">التحويلات الداخلية</div><div class="v">${num(R.internal)}</div></div><div><div class="l">سداد البطاقات</div><div class="v">${num(R.cardPayments)}</div></div><div><div class="l">الرسوم</div><div class="v">${num(R.fees)}</div></div></div>`;
   if (R.temporaryCount || R.unownedCount) h += `<p class="small">منه ${fmt(R.temporarySpend)} تحويلات لأشخاص ما صنفتها${R.unownedCount ? `، و${fmt(R.unownedSpend)} بأدوات مالكها غير محدد` : ''}.</p>`;
   h += `<h2>الدخل</h2><table><thead><tr><th>التاريخ</th><th>البيان</th><th>النوع</th><th class="n">المبلغ</th></tr></thead><tbody>${rowsTx(R.incomeItems) || '<tr><td colspan="4">لا يوجد</td></tr>'}</tbody></table>`;
   const pBase = R.categories.reduce((a, c) => a + (c.amount > 0 ? c.amount : 0), 0); // 1.8.4: النسبة من مجموع التصنيفات اللي بالموجب، والسالب بدون نسبة
   h += `<h2>الإنفاق حسب التصنيف</h2><table><thead><tr><th>التصنيف</th><th class="n">المبلغ</th><th class="n">النسبة</th></tr></thead><tbody>${R.categories.filter(c => c.amount).map(c => `<tr><td><b>${esc(bucketName(c.categoryId))}</b></td><td class="n"><b>${num(c.amount)}</b></td><td class="n">${c.amount > 0 && pBase ? `<span class="num">${Math.round(c.amount / pBase * 100)}%</span>` : '—'}</td></tr>${c.subs.length > 1 || (c.subs[0] && c.subs[0].subcategoryId) ? c.subs.map(s => `<tr><td class="small" style="padding-inline-start:18px">${esc(s.subcategoryId ? (st.get('categories', s.subcategoryId) || {}).name : 'بدون فرعي')}</td><td class="n small">${num(s.amount)}</td><td></td></tr>`).join('') : ''}`).join('')}</tbody></table>`;
-  h += `<h2>الالتزامات الدائمة</h2><table><thead><tr><th>التاريخ</th><th>الجهة</th><th>التصنيف</th><th class="n">المبلغ</th></tr></thead><tbody>${rowsTx(R.commitmentItems) || '<tr><td colspan="4">لا يوجد</td></tr>'}</tbody></table>`;
+  h += `<h2>الأقساط والفواتير الثابتة</h2><table><thead><tr><th>التاريخ</th><th>الجهة</th><th>التصنيف</th><th class="n">المبلغ</th></tr></thead><tbody>${rowsTx(R.commitmentItems) || '<tr><td colspan="4">لا يوجد</td></tr>'}</tbody></table>`;
   const itx = all.filter(t => t.transactionType === 'InternalTransfer' && !isRoundUpUnknown(t) && !(t.transferLinkStatus === 'linked' && t.direction === 'in'));
   h += `<h2>التحويلات الداخلية</h2><table><thead><tr><th>التاريخ</th><th>البيان</th><th>الحالة</th><th class="n">المبلغ</th></tr></thead><tbody>${itx.map(t => `<tr><td>${fdate(t.transactionDate)}</td><td>${esc(txTitle(t))} (${t.direction === 'out' ? 'خارج' : 'داخل'})</td><td>${t.transferLinkStatus === 'linked' ? 'مربوط بطرفيه' : 'غير مكتمل الربط'}</td><td class="n">${num(t.principalAmount)}</td></tr>`).join('') || '<tr><td colspan="4">لا يوجد</td></tr>'}</tbody></table>`;
   const ctx = all.filter(t => t.transactionType === 'CreditCardPayment' && !(t.transferLinkStatus === 'linked' && t.direction === 'in'));
@@ -1401,7 +1469,7 @@ function vReport() {
 /* ---------- طريقة الحساب ---------- */
 function vMethods() {
   return `<div class="card prose"><h2>طريقة الحساب</h2>
-  <p>هذه الصفحة تتحدث مع كل تغيير في طريقة الحساب. ولو سؤالك «كيف أسوي كذا؟» فجوابه بخطوات قصيرة في «الأسئلة الشائعة» (في «المزيد»).</p>
+  <p>هذه الصفحة تتحدث مع كل تغيير في طريقة الحساب. ولو سؤالك «كيف أسوي كذا؟» فجوابه بخطوات قصيرة في «المساعدة» (في «أنا»).</p>
   <h3 id="m-types">أثر كل نوع عملية</h3>
   <p><b>القاعدة (من 1.4.1):</b> أي فلوس طالعة صرف، ما عدا التحويل بين حساباتك وسداد البطاقة والسلفة لشخص، لأن هذي الفلوس باقية معك أو انحسبت قبل. <b>(1.8.2)</b> سداد البطاقة الائتمانية ينحسب أو ما ينحسب حسب خيارك للبطاقة، والتطبيق ما يقرر عنك: تختار «ما ينحسب» للبطاقة اللي مشترياتها تجي للتطبيق، و«ينحسب» للي مشترياتها ما تجي. واللي ما قررت لها سدادها محسوب لين تقرر (التفاصيل تحت: <a data-action="faqMethod" data-m="m-cardpay">سداد البطاقة الائتمانية</a>).</p>
   <table><thead><tr><th>النوع</th><th>الإنفاق</th><th>الدخل (صفحة «الدخل»)</th></tr></thead><tbody>
@@ -1417,14 +1485,14 @@ function vMethods() {
   <tr><td>دخل</td><td>0</td><td>+ (المؤكد فقط)</td></tr><tr><td>داخل نوعه غير معروف</td><td>0</td><td>يظهر «داخل غير مصنف»</td></tr></tbody></table>
   <p><b>الرسوم (1.7.0)</b>: كل عملية فيها أصل ورسوم وضريبة وإجمالي. العملية تنحسب كاملة (مع رسومها) تحت تصنيفها هي بس، وما تنفصل الرسوم لتصنيف ثاني. السحب النقدي المقسّم: أجزاؤه على صافي السحب، ورسوم الصراف تبقى تحت تصنيف السحب («سحب نقدي» افتراضيًا). الرسوم تنحسب إنفاقًا حتى لو الأصل ما ينحسب (مثل حوالة لحسابك: الـ200 ما تنحسب والـ0.29 تنحسب)، وتكون تحت تصنيف الحوالة، و«بدون تصنيف» إذا ما لها تصنيف. العملية اللي هي رسوم بس (أو اسمها «رسوم») يطلع لها اقتراح «رسوم» وما تتصنف إلا إذا وافقت. «رسوم» صار تصنيف عادي (تغيّر اسمه أو تحذفه). «دفعت رسوم» في «صرفياتك» معلومة بس (مجموع الرسوم في الفترة)، والمجموع الكلي ما تغيّر عن قبل؛ اللي تغيّر التوزيع بس.</p>
   <h3 id="m-main">الأرقام الرئيسية</h3><ul>
-  <li><b>الرئيسية</b> تعرض صرفك في الدورة الحالية والالتزامات بس. الدخل والفائض وأرصدة الحسابات في صفحة «الدخل» (داخل «المزيد»)، مستقلة عن الصرف. والسيولة في «التحليل والتخطيط ← السيولة» (1.6.1: انشالت من الرئيسية).</li>
+  <li><b>الرئيسية</b> تعرض صرفك في الدورة الحالية والالتزامات بس. الدخل والفائض وأرصدة الحسابات في صفحة «الدخل» (داخل «أنا»)، مستقلة عن الصرف. والسيولة في «التحليل والتخطيط ← السيولة» (1.6.1: انشالت من الرئيسية).</li>
   <li><b>الإنفاق الحقيقي</b> = أثر الإنفاق لكل العمليات (الجدول فوق) + الرسوم − الاستردادات. يشمل التحويلات لأشخاص اللي ما صنفتها، والبطاقات اللي مالكها غير محدد (معلّمة). لا يشمل: العمليات اللي اخترت لها «لا تحسبها في الصرف»، والأدوات اللي استبعدتها من مصروفك، والعمليات المحذوفة.</li>
   <li>الصرف اللي ما له تصنيف يدخل الإنفاق تحت «بدون تصنيف».</li>
   <li><b>الدخل المؤكد</b> = مجموع عمليات الدخل المصنفة. <b>الفائض</b> = الدخل المؤكد − الإنفاق الحقيقي. الاثنين في صفحة «الدخل».</li>
   <li><b>منه عمليات نوعها غير معروف</b> = العمليات الخارجة اللي نوعها غير معروف، والتقريب اللي وجهته غير محددة. داخلة في الإنفاق، ومعروضة لحالها عشان تصنفها.</li>
   <li><b>التحويلات الداخلية وسداد البطاقات</b>: كل تحويل ينحسب مرة وحدة. إذا توفر طرفاه (خارج من حساب وداخل لحساب ثاني) ينربطان ويُحسب الخارج فقط. الطرف الوحيد يُحسب ويُعلَّم «غير مكتمل الربط».</li>
   <li><b>تحويلك لنفسك</b> يُعرف من أسمائك المحفوظة في الإعدادات: التحويل الصادر لمستفيد باسمك يصير تحويلًا داخليًا ويُضاف حسابه لحساباتك، والوارد من اسمك يصير تحويلًا داخليًا. إذا أضفت اسمًا لاحقًا، يُطبَّق على العمليات السابقة أيضًا.</li>
-  <li><b>الالتزامات الدائمة</b> = عمليات الصرف (شراء، تحويل لشخص، مصروف نقدي) المعلّمة «التزام دائم»، مع رسومها. ما يشترط تكون متكررة. «التزام دائم» تحدده أنت على العملية أو المحل/المستفيد أو التصنيف الفرعي أو الرئيسي، والأدق يغلب. <b>(1.7.1)</b> المحل أو المستفيد المعلّم ما ينحسب التزام إلا بعد ما تجاوب على «سؤال الاعتماد» (أو إذا آخر 3 دفعات له متساوية)؛ قبلها مبالغه مع «غير محدد». العملية المعلّمة اللي ما لها محل ولا مستفيد تنحسب مباشرة. المتكرر اللي يكتشفه التطبيق اقتراح بس («تضيفه التزام دائم؟»)، و«نعم» تحفظه على المحل أو المستفيد نفسه.</li>
+  <li><b>الأقساط والفواتير الثابتة</b> = عمليات الصرف (شراء، تحويل لشخص، مصروف نقدي) المعلّمة «التزام دائم»، مع رسومها. ما يشترط تكون متكررة. «التزام دائم» تحدده أنت على العملية أو المحل/المستفيد أو التصنيف الفرعي أو الرئيسي، والأدق يغلب. <b>(1.7.1)</b> المحل أو المستفيد المعلّم ما ينحسب التزام إلا بعد ما تجاوب على «سؤال الاعتماد» (أو إذا آخر 3 دفعات له متساوية)؛ قبلها مبالغه مع «غير محدد». العملية المعلّمة اللي ما لها محل ولا مستفيد تنحسب مباشرة. المتكرر اللي يكتشفه التطبيق اقتراح بس («تضيفه التزام دائم؟»)، و«نعم» تحفظه على المحل أو المستفيد نفسه.</li>
   <li>التكرار والضرورة والالتزام وفرص التوفير تؤخذ من الأدق: العملية ← المحل أو المستفيد ← التصنيف الفرعي ← التصنيف الرئيسي. <b>(1.7.0)</b> كلها تبدأ «غير محدد» لين تحددها (ما نخمّن)، والصرف اللي ما تحددت خاصيته يطلع «X ريال غير محدد» في صفحته مع زر «حدّدها».</li></ul>
   <h3 id="m-cycle">الدورة المالية</h3><p>تبدأ من تاريخ عملية الراتب («إيداع راتب»)، وكل عمليات ذاك اليوم للدورة الجديدة، وتنتهي باليوم اللي قبل الراتب الجاي. أي شهر ما فيه راتب يُستخدم فيه يوم الراتب الافتراضي. التوزيع على الدورات بتاريخ العملية الفعلي (المكتوب في الوصف)، وتاريخ قيد البنك احتياطي.</p>
   <h3 id="m-spend">صفحة «صرفياتك»</h3><ul>
@@ -1437,7 +1505,7 @@ function vMethods() {
   <li><b>السحب يمين ويسار (1.8.3)</b>: ينقلك للفترة اللي جنبها. الأعمدة بس تمشي مع إصبعك وتدخل أعمدة الفترة الثانية جنبها (الأحدث من اليسار والأقدم من اليمين، مثل ترتيب الأيام)، والصفحة ثابتة، والأرقام تتحدث أول ما ترفع إصبعك. لو مختار يوم واحد بضغطة عادية، السحب ينقل الاختيار لليوم اللي جنبه. لو التحديد بالضغط المطوّل (حتى لو باقي فيه يوم واحد)، السحب ينقل الفترة ويلغي التحديد.</li>
   <li>«وين راحت الدراهم؟»: نسبة كل تصنيف = إنفاقه ÷ مجموع التصنيفات اللي تطلع في القائمة (اللي بالموجب). والرقم الصغير بجانبها = نسبة أكبر تصنيف فرعي فيه من نفس المجموع. <b>(1.8.4)</b> لو فيه مسترد غير مربوط بشراه خلّى تصنيف بالسالب: التصنيف السالب ما يطلع، والإجمالي فوق ينخصم منه مثل ما هو، بس النسب تنحسب كأن المسترد ما جا (قبل كانت من الإجمالي فتطلع أكثر من 100%). مثال: مطاعم 100، بقالة 20، ومسترد تسوق 100 ← الإجمالي 20، والنسب: مطاعم 83% وبقالة 17%. لو المسترد من نفس التصنيف ينخصم منه هو بس: بقالة 100 ومسترد بقالة 30 ومطاعم 20 ← بقالة 70 (78%) ومطاعم 20 (22%). بدون تصنيف بالسالب، المجموع = الإنفاق الحقيقي والنسب مثل قبل. نفس القاعدة في «التقرير» (والتصنيف السالب فيه بدون نسبة).</li>
   <li><b>حسب البطاقة</b>: نفس الإنفاق موزع على البطاقة (أو الحساب للعمليات اللي ما لها بطاقة، مثل التحويلات)، ومجموع البطاقات = الإنفاق الحقيقي. البطاقة تنفتح على تصنيفاتها، ونسبة كل تصنيف فيها = صرفه ÷ صرف البطاقة. <b>(1.8.4)</b> نسبة البطاقة من مجموع البطاقات اللي بالموجب، ونسبة التصنيف داخلها من مجموع تصنيفاتها اللي بالموجب (نفس قاعدة «وين راحت الدراهم؟»).</li></ul>
-  <h3 id="m-outside">مبالغ غير محسوبة في الصرفيات (1.8.0)</h3><p>صفحة في «المزيد» تحت «تحليلك»، تختار فترتها من فوق، وفيها كل اللي طلع في الفترة وما دخل «الإنفاق الحقيقي». خمس أنواع، ولكل نوع مجموعه وعدده وسبب عدم حسابه، وينفتح على عملياته:</p><ul>
+  <h3 id="m-outside">مبالغ غير محسوبة في الصرفيات (1.8.0)</h3><p>صفحة في «أنا» تحت «تحليلك»، تختار فترتها من فوق، وفيها كل اللي طلع في الفترة وما دخل «الإنفاق الحقيقي». خمس أنواع، ولكل نوع مجموعه وعدده وسبب عدم حسابه، وينفتح على عملياته:</p><ul>
   <li><b>اخترت لها «لا تحسبها في الصرف»</b>: المبلغ = اللي كان بينحسب لو ما استبعدتها (الأصل ناقص المسترد، مع الرسوم).</li>
   <li><b>بطاقة أو حساب مستثنى من مصروفك</b>: عمليات أداة شلت عنها «تدخل عملياتها في إنفاقي الشخصي». لو العملية عليها السببين تنعد تحت «لا تحسبها في الصرف» بس.</li>
   <li><b>تحويلات بين حساباتك</b>: أصل التحويل (كل تحويل مرة وحدة). رسومه تنحسب صرف فما تدخل هنا.</li>
@@ -1505,7 +1573,7 @@ function vMethods() {
   <li><b>تعريف الصيغة</b>: تختار نوع العملية وتأشّر في الرسالة على المتغيرات: المبلغ (مطلوب)، والمحل أو المستفيد أو المرسل، آخر 4 للبطاقة وللحساب، الرصيد، الرسوم، التاريخ، الوقت، وسيلة الدفع، و«نص يتغير» (كلام يتغير وما يهمك مثل رقم مرجع). تجيك معبّاة باقتراح التطبيق (من القارئ العام وكلمات القراءة) وأنت تصحح وتعتمد؛ الاقتراح ما ينحفظ منه شي لين تعتمد. <b>(1.8.9) الحوالة الصادرة أو الواردة</b> متغيراتها بمجموعات: «المبلغ» (المبلغ والرسوم)، و«من» و«إلى» (أنت: آخر 4 لحسابك ولبطاقتك والرصيد · الطرف الثاني: اسمه و«آخر 4 لحسابه»)، و«الوقت» (التاريخ والوقت). رقم حساب المستفيد (أو المرسل) غير رقم حسابك: الاقتراح يحط الرقم اللي بعد اسم المستفيد («لـ فلان … لحساب *1234») في «آخر 4 لحساب المستفيد»، مو في حسابك. التاريخ الملتبس (مثل 05/09/26) تختار ترتيبه مرة وينحفظ مع الصيغة. المتغير الرقمي داخل كلمة (مثل «**1234» أو «SAR250.00») ياخذ الرقم بس والباقي نص ثابت. اللي ما حددته ما ينقرأ: العملية بدون محل إذا ما أشّرت على المحل (ما يعتبر ناقص)، والتاريخ إذا ما أشّرت عليه من أول تاريخ في الرسالة بترتيب «شكله» (وإلا يوم وصولها)، والوقت من أول وقت مكتوب. وسيلة الدفع لرسالة الشراء أو الاسترداد من «كلمات قراءة الرسائل» (Apple Pay، أونلاين، وإلا نقاط بيع) إذا ما حددتها.</li>
   <li><b>الرسوم في الصيغة</b>: متغير اختياري. إذا حددتها تختار: «داخل المبلغ» (المبلغ اللي أشّرت عليه شاملها: العملية = المبلغ) أو «فوق المبلغ» (العملية = المبلغ + الرسوم). وينحفظ مع الصيغة. إذا المبلغ + الرسوم يساوي رقم ثالث مكتوب في الرسالة، الاقتراح «فوق المبلغ». إذا ما حددت الرسوم: العملية بالمبلغ اللي أشّرت عليه بس. والرسوم في كل الأحوال تنحسب مع عمليتها على تصنيفها (1.7.0).</li>
   <li><b>طابقت صيغة ومتغير ما انقرأ</b> (مثل تاريخ غير صالح): تروح المراجعة «ما قدرت أقرأ الرسالة» وتعدّل الصيغة أو تدخلها يدويًا.</li>
-  <li><b>صفحة «الصيغ»</b> (في «المزيد»): كل صيغة مع مثال وقراءته وعدد الرسائل اللي تطابقها. تعدّلها أو تحذفها (الحذف ما يغيّر العمليات المحفوظة، والرسائل الجاية بنفس الشكل ترجع تسألك). بعد أي تعريف أو تعديل، إذا فيه رسائل سابقة تطابق الصيغة وقراءتها تختلف (أو كانت «معلومات» وبتصير عمليات) يسألك: <b>من الحين وطالع</b>، <b>على الكل</b>، <b>من تاريخ تحدده</b>، أو <b>أختار بيدي</b> (1.8.0). زر «عرض الرسائل السابقة» يفتح صفحة فيها الرسائل اللي قراءتها بتتغير بس: كل رسالة ببطاقة فيها تاريخها وأول سطر (وتنفتح على النص كامل)، القراءة الحالية، والقراءة بالصيغة المعدلة واللي بيتغير ملوّن. المربعات فاضية وفوق «حدد الكل»، و«طبّق على المحدد» يعدّل المحددة بس والباقي يبقى مثل ما هو. وترجع لها أي وقت من صفحة الصيغة (زر «الرسائل السابقة») ما دام فيه رسائل قراءتها تختلف. التصحيح يمس اللي انقرأ من الرسالة بس (النوع، المبلغ والرسوم، الاسم، وسيلة الدفع، الرصيد، والتاريخ إذا الصيغة تحدده وأنت ما حددته بيدك)، وتصنيفك وأغراضك ومدينتك وملاحظاتك تبقى؛ والعملية المدموجة مع كشف يتصحح فيها وسيلة الدفع والاسم الناقص بس. العملية ما تنحذف أبدًا. <b>(1.8.1) لو القراءة الجديدة تغيّر المبلغ</b>: الرسالة تطلع في القائمة (حتى لو عمليتها مربوطة بكشف واختلافها مبلغ بس)، وما تتعدل بـ«على الكل» ولا «من تاريخ»: لازم تحددها بيدك من «أختار بيدي». عملية من الرسالة بس: مبلغها يتحدث، وينكتب في «سجل التعديلات» ومعه مبلغها السابق («كان …»). عملية مربوطة بمصدر ثاني (كشف أو إدخال): مبلغها الحالي يبقى محسوب، وتطلع «اختلاف بين مصدرين» للمبلغ وتختار: خل الحالي، خذ قراءة الرسالة، أو «هذي عمليتين مختلفتين» (الرسالة تطلع عملية لحالها). <b>والأثر غير المباشر ينكتب في بطاقة الرسالة قبل التطبيق</b>: لو المحل أو النوع الجديد بيغيّر تصنيف العملية (من أي تصنيف لأي تصنيف)، أو بيخلي موقعها متجاهل (المحل الجديد موقعه متجاهل). المحمي دايم: تصنيفك اليدوي أو اللي بقاعدة، المدينة المعتمدة (تبقى حتى لو المحل الجديد موقعه متجاهل)، الأغراض، المجموعات والمجموعة الفرعية اليدوية، الملاحظات، الضرورة والالتزام، «لا تحسبها في الصرف»، والتاريخ والنوع والمحل اللي حددتهم بيدك.</li>
+  <li><b>صفحة «الصيغ»</b> (في «أنا»): كل صيغة مع مثال وقراءته وعدد الرسائل اللي تطابقها. تعدّلها أو تحذفها (الحذف ما يغيّر العمليات المحفوظة، والرسائل الجاية بنفس الشكل ترجع تسألك). بعد أي تعريف أو تعديل، إذا فيه رسائل سابقة تطابق الصيغة وقراءتها تختلف (أو كانت «معلومات» وبتصير عمليات) يسألك: <b>من الحين وطالع</b>، <b>على الكل</b>، <b>من تاريخ تحدده</b>، أو <b>أختار بيدي</b> (1.8.0). زر «عرض الرسائل السابقة» يفتح صفحة فيها الرسائل اللي قراءتها بتتغير بس: كل رسالة ببطاقة فيها تاريخها وأول سطر (وتنفتح على النص كامل)، القراءة الحالية، والقراءة بالصيغة المعدلة واللي بيتغير ملوّن. المربعات فاضية وفوق «حدد الكل»، و«طبّق على المحدد» يعدّل المحددة بس والباقي يبقى مثل ما هو. وترجع لها أي وقت من صفحة الصيغة (زر «الرسائل السابقة») ما دام فيه رسائل قراءتها تختلف. التصحيح يمس اللي انقرأ من الرسالة بس (النوع، المبلغ والرسوم، الاسم، وسيلة الدفع، الرصيد، والتاريخ إذا الصيغة تحدده وأنت ما حددته بيدك)، وتصنيفك وأغراضك ومدينتك وملاحظاتك تبقى؛ والعملية المدموجة مع كشف يتصحح فيها وسيلة الدفع والاسم الناقص بس. العملية ما تنحذف أبدًا. <b>(1.8.1) لو القراءة الجديدة تغيّر المبلغ</b>: الرسالة تطلع في القائمة (حتى لو عمليتها مربوطة بكشف واختلافها مبلغ بس)، وما تتعدل بـ«على الكل» ولا «من تاريخ»: لازم تحددها بيدك من «أختار بيدي». عملية من الرسالة بس: مبلغها يتحدث، وينكتب في «سجل التعديلات» ومعه مبلغها السابق («كان …»). عملية مربوطة بمصدر ثاني (كشف أو إدخال): مبلغها الحالي يبقى محسوب، وتطلع «اختلاف بين مصدرين» للمبلغ وتختار: خل الحالي، خذ قراءة الرسالة، أو «هذي عمليتين مختلفتين» (الرسالة تطلع عملية لحالها). <b>والأثر غير المباشر ينكتب في بطاقة الرسالة قبل التطبيق</b>: لو المحل أو النوع الجديد بيغيّر تصنيف العملية (من أي تصنيف لأي تصنيف)، أو بيخلي موقعها متجاهل (المحل الجديد موقعه متجاهل). المحمي دايم: تصنيفك اليدوي أو اللي بقاعدة، المدينة المعتمدة (تبقى حتى لو المحل الجديد موقعه متجاهل)، الأغراض، المجموعات والمجموعة الفرعية اليدوية، الملاحظات، الضرورة والالتزام، «لا تحسبها في الصرف»، والتاريخ والنوع والمحل اللي حددتهم بيدك.</li>
   <li><b>أشكال رسائلك السابقة (ترقية 1.7.1)</b>: رسائلك المحفوظة تجمعت حسب شكلها، وكل شكل طلع في «الصيغ» ينتظر اعتمادك مع مثال وقراءته السابقة: «اعتمد»، «عدّل»، «هذي معلومات»، أو «تجاهل الشكل». رسائل العمليات كلها، ورسائل «المعلومات» اللي فيها مبلغ أو تكرر شكلها (المعلومة اللي بدون مبلغ وجات مرة وحدة، مثل إعلان، ما تطلع). لين تعتمد الشكل، رسائله الجديدة تنتظر في «المراجعة» وتنعالج كلها أول ما تعتمده. صيغ ما قبل 1.7.1 والقارئ العام صاروا للاقتراح بس.</li>
   <li><b>بطاقة ائتمانية (1.7.1)</b>: شراء أو سحب أو استرداد ببطاقة ائتمانية (مكتوب في الرسالة «بطاقة ائتمانية» أو credit card، ومو مدى) معروفة ينحفظ على البطاقة نفسها حتى لو الرسالة فيها رقم الحساب الجاري المربوط. والبطاقة الائتمانية اللي ما يعرفها التطبيق تتسجل «بطاقة …XXXX» مؤقتة، مو على الحساب الجاري (ورصيد هالرسائل ما يؤخذ: المتاح في البطاقة مو رصيد الحساب).</li>
   <li><b>تاريخ العملية</b>: أول تاريخ في نص الرسالة، ويُقرأ بترتيب «شكله» المحفوظ (سنة-شهر-يوم أو يوم-شهر-سنة أو شهر-يوم-سنة). الشكل = نوع أجزاء التاريخ والفاصل بينها، وموضع الوقت، والكلمة اللي قبله، مثل «في 19:03 26-09-28». <b>(1.6.2) الأشكال لكل بنك</b>: البنك الجديد ما ياخذ ترتيب بنك ثاني حتى لو شكل تاريخه نفسه (مثلًا «05-09-26» عند بنك يوم-شهر-سنة ما ينقرأ 2005)، والرسائل الملصوقة بدون بنك لها الأشكال العامة. أول مرة يجي شكل جديد يسألك التطبيق دائمًا ويعرض التواريخ المحتملة، والرسالة (ملصوقة أو من الصندوق) تنتظر في المراجعة ما تنحفظ لين تجاوب. إذا طلع التاريخ بعد وقت وصول الرسالة أو لصقها بأكثر من يوم: مراجعة لهذي الرسالة بس، والترتيب المحفوظ ما يتغير. <b>(1.6.2) التاريخ القديم</b>: رسالة من الصندوق تاريخها أقدم من وقت وصولها بأكثر من يومين (غالبًا قراءة غلط) تروح المراجعة «تاريخ أقدم من وصول الرسالة» وتختار تاريخها؛ الملصوقة ما ينطبق عليها. تغيير ترتيب شكل من «الإعدادات» يصحح تاريخ العمليات اللي جا تاريخها آليًا من نفس الشكل فقط، وما يغيّر تاريخ حددته بنفسك ولا عملية أصلها كشف. الصيغة المتعلّمة اللي فيها حقل تاريخ تستخدم ترتيبها هي. إذا الرسالة ما فيها تاريخ: رسالة الصندوق تاخذ تاريخ استلامها، والملصوقة تروح المراجعة لين تحدد تاريخها. وقت الاستلام ما يعتبر وقت العملية. <b>(1.7.0) رسائل آخر الليل</b>: بعض البنوك (مثل الإنماء بعد حوالي 8:30 الليل) تكتب تاريخ اليوم الجاي. إذا التاريخ المكتوب = يوم وصول الرسالة + 1 (بتوقيت السعودية)، العملية تنحفظ على يوم الوصول والوقت يبقى نفسه (رسائل الصندوق واللصق بنفس الليلة). بعد يومين أو أكثر = مراجعة مثل قبل. العمليات القديمة اللي انحفظت على اليوم الجاي تصححت مع التحديث (اللي تاريخها من رسالتها بس، مو اللي حددته بنفسك ولا اللي فيها كشف)، وتلقاها خطوة في «سجل التعديلات». الرسالة اللي لصقتها بعد أيام ما ينعرف إنها من هالنوع. صيغة متعلّمة تاريخها في المستقبل وما لها شكل تاريخ معروف: تروح المراجعة «حدد التاريخ».</li>
@@ -1517,22 +1585,22 @@ function vMethods() {
   <li><b>بعد الجلب أو اللصق</b>: العمليات الجديدة تطلع قدامك وحدة ورا الثانية («عملية جديدة 1 من N») تكمل فيها التصنيف والأغراض والمدينة، وأي بطاقة جديدة تسألك عن مالكها. ولو ما طلع من الرسائل عمليات جديدة تطلع «نتيجة الرسائل»: كم اندمج، كم معلومات، وكم ينتظر قرارك.</li>
   <li><b>الأوقات</b> (آخر جلب، وقت وصول الرسالة، سجل التعديلات) تنعرض بوقت جهازك.</li>
   <li><b>من أي بنك؟</b> عند اللصق: «ما أدري» = أشكال التاريخ العامة، وتجرّب صيغ كل البنوك. إذا اخترت بنك، الرسائل تنقرأ بصيغه وأشكال تواريخه. الملصوقة تمشي على نفس الصيغ: اللي ما لها صيغة تنتظر في «المراجعة».</li></ul>
-  <h3 id="m-banks">البنوك</h3><p>البنك = اسم المرسل اللي يرسله الاختصار (رسالة توصل بدون اسم مرسل ما تنحسب على بنك: صيغها وأشكال تواريخها عامة، وصفحة «البنوك» تنبهك). صفحة «البنوك» في «المزيد» فيها كل مرسل وصلت منه رسائل: تسميه (الإنماء، الراجحي…)، وتشوف صيغه المعتمدة وأشكال تواريخه، وتدمج مرسلين في بنك واحد لو البنك غيّر اسم المرسل (نفس الصيغ والأشكال؛ وتقدر تفك الدمج). <b>(1.7.1)</b> سؤال «اعتمد القراءة لهالبنك» انشال: اعتماد الصيغة يغني عنه.</p>
+  <h3 id="m-banks">البنوك</h3><p>البنك = اسم المرسل اللي يرسله الاختصار (رسالة توصل بدون اسم مرسل ما تنحسب على بنك: صيغها وأشكال تواريخها عامة، وصفحة «البنوك» تنبهك). صفحة «البنوك» في «أنا» فيها كل مرسل وصلت منه رسائل: تسميه (الإنماء، الراجحي…)، وتشوف صيغه المعتمدة وأشكال تواريخه، وتدمج مرسلين في بنك واحد لو البنك غيّر اسم المرسل (نفس الصيغ والأشكال؛ وتقدر تفك الدمج). <b>(1.7.1)</b> سؤال «اعتمد القراءة لهالبنك» انشال: اعتماد الصيغة يغني عنه.</p>
   <p><b>مرسل متجاهل</b> («مو بنك: تجاهل رسائله»، من البطاقة في المراجعة أو من صفحة البنك)، مثل STC لما يرسل تأكيد شراء بعد رسالة البنك: رسائله تنحفظ «من مرسل متجاهل» بنصها بدون عمليات، والمعلّقة منه في المراجعة تنقفل بنفس الطريقة، والعمليات المحفوظة ما تتغير. رسائل الرمز منه تنحذف بدون نص مثل دايم. «إلغاء التجاهل» يسألك إذا تعيد قراءة رسائله المحفوظة (اللي لها صيغة معتمدة تنحفظ، والباقي ينتظر في «المراجعة»).</p>
   <h3 id="m-update">التحديثات (1.6.2)</h3><p>كل ما ترجع للتطبيق (وكل نص ساعة وهو مفتوح) يسأل الموقع عن نسخة جديدة. «فحص التحديثات» في الإعدادات يعرض نسختك وآخر نسخة على الموقع، وإذا فيه جديد ينزّله ويطلع «حدّث الحين». «تحديث إجباري» لو علق: ينزّل كل ملفات التطبيق من الموقع مباشرة، وإذا وصلت كلها يحطها مكان المحفوظة في الجوال ويعيد الفتح؛ وإذا انقطع الاتصال في النص ما يتغير شي ويبقى التطبيق يشتغل بدون إنترنت. البيانات المالية (IndexedDB) ما تنلمس. <b>(1.8.1) «إصلاح التحديث»</b> لو العالق هو عامل الخدمة نفسه (والإجباري ما نفع): ينزّل أول نسخة جديدة من كل ملفات التطبيق من الموقع مباشرة (لو ملف واحد ما نزل، ما يمسح شي)، ثم يلغي تسجيل عامل الخدمة حق التطبيق ويسجّله من جديد (لو ملف العامل على الموقع ما تغيّر، المتصفح ممكن يرجّع نفس العامل؛ ولو فيه عامل أحدث يثبّته ويفعّله)، ويمسح ملفات التطبيق المحفوظة (كاش التطبيق بس، مو أي كاش ثاني) ويحط اللي نزلت مكانها، ثم يعيد الفتح على الملفات الجديدة. يعني اللي يتبدل أكيد هو الملفات المحفوظة كلها، وعامل الخدمة يتبدل لو فيه أحدث منه. لو التطبيق انقفل في نص الإصلاح: يفتح بعدها من الموقع (يحتاج إنترنت) والبيانات مثل ما هي. ما يقرب من البيانات المالية (IndexedDB) أبدًا: العمليات والرسائل والإعدادات تبقى مثل ما هي. قبله يعرض تاريخ آخر نسخة احتياطية ويخليك تاخذ وحدة. يحتاج إنترنت. الحل اللي بعده (حذف التطبيق من الشاشة وإضافته من جديد) يمسح البيانات، فلازم قبله نسخة احتياطية.</p>
-  <h3 id="m-cats">التصنيفات</h3><p>كل تصنيف له رقم ثابت، والعمليات والمحلات والمستفيدون والقواعد والحدود والأغراض مربوطة بالرقم مو بالاسم؛ فتغيير الاسم أو الإيموجي أو اللون ما يغيّر أي رقم. التكرار والضرورة والالتزام وفرص التوفير: العملية ← المحل أو المستفيد ← الفرعي ← الرئيسي («يتبع الرئيسي» في الفرعي = يأخذ قيمة الرئيسي). <b>(1.7.0)</b> التصنيف الجديد (واللي نزلت مع التطبيق وما غيّرتها) تبدأ «غير محدد». «التزام دائم» يدخل «الالتزامات الدائمة» بدون شرط التكرار. الحذف ما يحذف أي عملية: تنتقل لتصنيف تختاره، أو تبقى بدون تصنيف (وفي الفرعي تبقى تحت الرئيسي)، والتجار والمستفيدون والقواعد المرتبطة تتبع نفس الاختيار؛ القاعدة اللي ما يبقى لها عمل تتوقف. حد الصرف على تصنيف رئيسي محذوف ينتقل مع العمليات، إلا إذا التصنيف الجديد عليه حد من قبل أو اخترت «بدون تصنيف» فينحذف. «تبرعات» و«سحب نقدي» ما تنحذف لأن الحساب يستخدمها (و«رسوم» صار ينحذف من 1.7.0). <b>الاختيار (1.9.0)</b>: التصنيفات اللي تستخدمها أكثر (آخر 90 يوم) تطلع أول. الرئيسي اللي ما له فرعي يتحفظ من أول ضغطة، وبعدها تطلع رسالة تحت فيها «+ فرعي» لو تبي تضيف واحد. الرئيسي اللي له فرعيات يفتحها: تختار فرعي، أو تضيف، أو «اختره بدون فرعي». <b>النطاق (1.9.0)</b>: تصنيف عملية من محل أو مستفيد ينطبق عليها وعلى اللي بعدها من نفسه بدون سؤال (نفس «العمليات القادمة» من قبل). الرسالة تحت تعطيك «والسابقة بعد (N)» عشان تتصنف عملياته السابقة كمان (ما عدا اللي صنفتها يدويًا لعملية وحدة)، أو «هذي بس» يرجّع تصنيف المحل مثل ما كان ويخلي التصنيف لهذي العملية بس. <b>الاقتراح من الاسم (1.9.0)</b>: عملية بدون تصنيف واسم محلها واضح (مثل «كافيه» أو «صيدلية» أو «محطة») يطلع فيها «يبان من الاسم إنها …، صح؟». ما تتصنف إلا إذا ضغطت «إيه». تنقل فرعي لرئيسي ثاني من تعديل التصنيف («المكان»)، وعملياته وأغراضه تنتقل معه.</p>
+  <h3 id="m-cats">التصنيفات</h3><p>كل تصنيف له رقم ثابت، والعمليات والمحلات والمستفيدون والقواعد والحدود والأغراض مربوطة بالرقم مو بالاسم؛ فتغيير الاسم أو الإيموجي أو اللون ما يغيّر أي رقم. التكرار والضرورة والالتزام وفرص التوفير: العملية ← المحل أو المستفيد ← الفرعي ← الرئيسي («يتبع الرئيسي» في الفرعي = يأخذ قيمة الرئيسي). <b>(1.7.0)</b> التصنيف الجديد (واللي نزلت مع التطبيق وما غيّرتها) تبدأ «غير محدد». «التزام دائم» يدخل «الأقساط والفواتير الثابتة» بدون شرط التكرار. الحذف ما يحذف أي عملية: تنتقل لتصنيف تختاره، أو تبقى بدون تصنيف (وفي الفرعي تبقى تحت الرئيسي)، والتجار والمستفيدون والقواعد المرتبطة تتبع نفس الاختيار؛ القاعدة اللي ما يبقى لها عمل تتوقف. حد الصرف على تصنيف رئيسي محذوف ينتقل مع العمليات، إلا إذا التصنيف الجديد عليه حد من قبل أو اخترت «بدون تصنيف» فينحذف. «تبرعات» و«سحب نقدي» ما تنحذف لأن الحساب يستخدمها (و«رسوم» صار ينحذف من 1.7.0). <b>الاختيار (1.9.0)</b>: التصنيفات اللي تستخدمها أكثر (آخر 90 يوم) تطلع أول. الرئيسي اللي ما له فرعي يتحفظ من أول ضغطة، وبعدها تطلع رسالة تحت فيها «+ فرعي» لو تبي تضيف واحد. الرئيسي اللي له فرعيات يفتحها: تختار فرعي، أو تضيف، أو «اختره بدون فرعي». <b>النطاق (1.9.0)</b>: تصنيف عملية من محل أو مستفيد ينطبق عليها وعلى اللي بعدها من نفسه بدون سؤال (نفس «العمليات القادمة» من قبل). الرسالة تحت تعطيك «والسابقة بعد (N)» عشان تتصنف عملياته السابقة كمان (ما عدا اللي صنفتها يدويًا لعملية وحدة)، أو «هذي بس» يرجّع تصنيف المحل مثل ما كان ويخلي التصنيف لهذي العملية بس. <b>الاقتراح من الاسم (1.9.0)</b>: عملية بدون تصنيف واسم محلها واضح (مثل «كافيه» أو «صيدلية» أو «محطة») يطلع فيها «يبان من الاسم إنها …، صح؟». ما تتصنف إلا إذا ضغطت «إيه». تنقل فرعي لرئيسي ثاني من تعديل التصنيف («المكان»)، وعملياته وأغراضه تنتقل معه.</p>
   <h3 id="m-rules">القواعد</h3><p>الأولوية: تعديلك لعملية وحدة ← القاعدة ← التاجر أو المستفيد ← التصنيف الفرعي ← الرئيسي. القاعدة تحتاج شرط حقيقي واحد على الأقل (نص، تاجر، مستفيد، حساب، أو مبلغ). إذا انطبقت أكثر من قاعدة، الأعلى في القائمة تكسب. تنطبق على العمليات الجديدة من الكشوف والرسائل، وعلى السابقة فقط إذا اخترت «طبّقها على السابق».</p>
   <h3 id="m-limits">حدود الصرف</h3><p>على الدورة الحالية. الحد الكلي = الإنفاق الحقيقي كله. حد التصنيف نوعين: <b>حسب الفواتير</b> (الافتراضي، على التصنيف الرئيسي) = نفس رقمه في «صرفياتك» (1.7.0: العملية مع رسومها)؛ و<b>حسب المنتجات</b> (رئيسي أو فرعي) = الأغراض المصنفة فيه + «غير مفصّل» من فواتيره، نفس رقم تحليل المنتجات. حدود تصنيفات المنتجات القديمة صارت «حسب المنتجات» على الفرعي الجديد. حذف تصنيف عليه حد «حسب المنتجات»: ينتقل الحد مع الأغراض، وإذا الهدف عليه حد يبقى حده وينحذف الثاني (ما يصير حدين). النسبة = المصروف ÷ الحد. تنبيه عند نسبة الإعداد (80% افتراضيًا) وعند 100%.</p>
   <h3 id="m-shops">أسماء المحلات (1.6.0)</h3><p>تسمي المحل مرة، وتطلع كل عملياته (السابقة والجاية) باسمك؛ ما سميته = اسم الفاتورة. اسم الفاتورة الأصلي يبقى بخط صغير تحت الاسم. تعديل اسم محل مسمّى: <b>هذه المرة فقط</b> (العملية وحدها لمحل ثاني، والفاتورة تبقى لمحلها)، <b>لكل العمليات</b>، أو <b>اسم آخر لهذه الفاتورة</b>: نفس اسم الفاتورة يصير لأكثر من محل، والعملية تروح للاسم الجديد، والقديمة تبقى على الأول. بعدها كل عملية رسالة جديدة بهذا الاسم تسألك أي محل، والتصنيف يمشي على المحل اللي تختاره (لكل محل تصنيفه)، إلا اللي صنفتها يدويًا للعملية. اللي ما تختار لها تاخذ المحل الافتراضي (تحدده وقت تسجيل الاسم الثاني، وتغيّره من صفحة المحل)، وتطلع في «المراجعة» تحت «فاتورة تحتمل أكثر من محل»، ونفس الشي لعمليات الكشف.</p>
   <p><b>المطابقة</b>: اسمين «مطابقين» إذا تساووا بعد تجاهل المسافات والتشكيل وأ/ا/إ/آ وة/ه وى/ي والحروف الكبيرة والصغيرة. الاسم المطابق لمحل ثاني ممنوع بدون دمج: تدمجهم أو تغيّر الاسم. «مشابه» = واحد داخل الثاني (حرفين أو أكثر): يقترح الدمج وتقدر تخليهم منفصلين. وأنت تكتب: الأسماء المسجلة المشابهة + اقتراحات من جهازك (المتجر المعروف للفاتورة، واسم الفاتورة منظف، وأسماء متاجر معروفة) بدون إنترنت. <b>الدمج</b>: عمليات المحلين (والمحذوفة والمعلّقة في المراجعة) وأسماء فواتيرهم وقواعدهم ومتكررهم واستثناءاتهم تصير لمحل واحد، يطلع مرة وحدة بتصنيف واحد ومجموع واحد في كل مكان. إذا تصنيفهم مختلف يسألك أي تصنيف يبقى، وينطبق على عملياته ما عدا اللي صنفتها يدويًا لعملية أو بقاعدة. <b>(1.8.1) الدمج وتجاهل الموقع</b>: إعداد المحل الباقي يمشي على العمليات الجاية. لو المحل الباقي موقعه متجاهل وعمليات المحل المدموج لها مدن معتمدة، مدنها ما تنشال بصمت: يوريك كم عملية وأي مدن ويسألك «خلها مثل ما هي» (مدنها تبقى، وما ينطبق عليها تجاهل المحل) أو «تجاهل موقعها وشيل مدنها». لو ما فيها مدن أصلًا يمشي عليها التجاهل بدون سؤال. والمدينة اللي تحددها بيدك لعملية من محل متجاهل تبقى دايم.</p>
   <h3 id="m-newtx">العمليات الجديدة من الرسائل (1.6.0)</h3><p>وأنت فاتح التطبيق يدوّر على رسائل جديدة كل 30 ثانية (إذا الجلب التلقائي مفعّل). عمليات الرسائل الجديدة (من الصندوق أو اللصق) تطلع قدامك كاملة، وحدة ورا الثانية من الأقدم، تكمل فيها التصنيف والأغراض والمدينة والمجموعة. «احفظ وكمّل» = راجعتها. «تخطّ» يأجل هذي، «كمّل بعدين» يأجل الكل، (1.9.0: الأغراض مطوية، والمدينة تطلع فوق بس لو تحتاج جواب، والباقي تحت «التفاصيل») و✕ يسألك: هذه لاحقًا، الكل لاحقًا، أو تراجع. إذا كنت في نص شي يطلع شريط صغير «وصلت عملية جديدة» تضغطه، وإذا ما ضغطته تنتظرك. المؤجلة تطلع في «المراجعة» تحت «عمليات ما راجعتها»، وفي الرئيسية داخل بطاقة «يحتاج منك» مع زر «راجعها» (1.9.0)، وفي القائمة نقطة زرقا جنب اسمها. رسالة اندمجت مع عملية موجودة ما تنعد جديدة، ولا الرسائل القديمة اللي تنعاد معالجتها (مثل فصل دمج غلط). المراجعة ما تغيّر أي رقم.</p>
   <p><b>الاعتماد التلقائي (1.8.4)</b>: العملية الجديدة من رسالة (صندوق أو لصق) تنعتمد كأنك راجعتها، وما تطلع لك في «عملية جديدة 1 من N»، إذا تحقق كل هذا: (1) شراء أو تحويل لشخص طالع. (2) تصنيفها جا من تصنيف <b>حددته أنت قبل</b> لمحلها أو للمستفيد (مو من قاعدة، ولا اقتراح المتاجر المعروفة، ولا تصنيف البطاقة). (3) لها <b>مدينة معتمدة</b> (من الموقع لما يطابق مدينتك الحالية، أو بيدك، أو من «الفترات»)؛ الأونلاين واللي بدون موقع تطلع لك. (4) ما فيها شي ينتظر قرارك: «أي محل؟»، بطاقة جديدة ما حددت لمن، سداد بطاقة ينتظر «ينحسب؟»، نوع غير معروف، تحويل لشخص ما صنفته، رسوم مقترحة، أو «تكرار محتمل» مفتوح. تطلع رسالة بعددها: «وصلت 5 عمليات: 3 اعتمدتها تلقائيًا» فوق أول عملية في النافذة (ولو النافذة مفتوحة من قبل، أو أنت في نص شي ويطلع الشريط، أو انعتمدت كلها: رسالة صغيرة تحت). لو المدينة وصلت متأخرة لعملية جديدة ما انفتحت قدامك للحين (تنتظر في الشريط أو جاية في النافذة) وصارت جاهزة، تنعتمد بعد مع رسالة؛ العملية اللي فاتحها قدامك، وأي عملية انفتحت قدامك قبل (حتى لو أجّلتها)، ما تنلمس. المعتمدة تلقائيًا عادية: تفتحها وتعدّلها متى ما بغيت. <b>مع التحديث مرة وحدة</b>: العمليات اللي كانت تنتظر مراجعتك وتنطبق عليها نفس الشروط انعتمدت، بخطوة في «سجل التعديلات» تقدر تتراجع عنها، ورسالة بعددها (ونفس الشي لو استعدت نسخة من إصدار أقدم: خطوة تقدر تتراجع عنها، والعدد في رسالة الاستعادة). الاعتماد التلقائي ما يغيّر أي رقم.</p>
-  <h3 id="m-words">كلمات قراءة الرسائل (1.6.1)</h3><p><b>(1.7.1)</b> الكلمات صارت للاقتراح: يعبّي منها التطبيق نوع العملية والاسم والرصيد لما تعرّف صيغة جديدة، ولوسيلة الدفع (Apple Pay وأونلاين) في الرسائل اللي صيغتها ما حددت وسيلة الدفع. الرسالة نفسها ما تنقرأ إلا بصيغة معتمدة. في «المزيد». ثلاث أنواع مجموعات: <b>نوع العملية</b> (الترتيب مهم: أول مجموعة من فوق تنطبق على الرسالة تكسب، و«ما عدا» تمنع المجموعة، مثل «credit card» ما تنقرأ إيداع)، <b>وسيلة الدفع</b> (Apple Pay ثم أونلاين، وإذا ما انطبق شي: نقاط بيع)، و<b>الكلمات قبل الأسماء والرصيد</b> (قبل اسم المحل، المستفيد، المرسل، الرصيد). المطابقة: الحروف الكبيرة والصغيرة سوا، أ/ا/إ/آ سوا، ة/ه سوا، ى/ي في آخر الكلمة سوا، والمسافات مرنة. الكلمة تنطبق حتى لو جزء من كلمة («حوالة محلي» تنطبق على «حوالة محلية»)، إلا: الكلمة اللي آخرها «ى» لازم تكون نهاية كلمة («مدى» ما تنطبق على «مدين»)، والكلمة الإنجليزية لازم تكون بداية كلمة («POS» ما تنطبق داخل «deposited»). الكلمة حرفين أو أكثر، والمكرر ينشال، والأرقام الطويلة (مثل رقم بطاقة أو حساب) ما تنحفظ. كلمات رسائل الرمز والدخول مقفلة وما تنعدل. «رجّع الافتراضي» لمجموعة، و«رجّع الكل للافتراضي» للكل (وتحتاج «احفظ…» عشان تنطبق).</p>
+  <h3 id="m-words">كلمات قراءة الرسائل (1.6.1)</h3><p><b>(1.7.1)</b> الكلمات صارت للاقتراح: يعبّي منها التطبيق نوع العملية والاسم والرصيد لما تعرّف صيغة جديدة، ولوسيلة الدفع (Apple Pay وأونلاين) في الرسائل اللي صيغتها ما حددت وسيلة الدفع. الرسالة نفسها ما تنقرأ إلا بصيغة معتمدة. في «أنا». ثلاث أنواع مجموعات: <b>نوع العملية</b> (الترتيب مهم: أول مجموعة من فوق تنطبق على الرسالة تكسب، و«ما عدا» تمنع المجموعة، مثل «credit card» ما تنقرأ إيداع)، <b>وسيلة الدفع</b> (Apple Pay ثم أونلاين، وإذا ما انطبق شي: نقاط بيع)، و<b>الكلمات قبل الأسماء والرصيد</b> (قبل اسم المحل، المستفيد، المرسل، الرصيد). المطابقة: الحروف الكبيرة والصغيرة سوا، أ/ا/إ/آ سوا، ة/ه سوا، ى/ي في آخر الكلمة سوا، والمسافات مرنة. الكلمة تنطبق حتى لو جزء من كلمة («حوالة محلي» تنطبق على «حوالة محلية»)، إلا: الكلمة اللي آخرها «ى» لازم تكون نهاية كلمة («مدى» ما تنطبق على «مدين»)، والكلمة الإنجليزية لازم تكون بداية كلمة («POS» ما تنطبق داخل «deposited»). الكلمة حرفين أو أكثر، والمكرر ينشال، والأرقام الطويلة (مثل رقم بطاقة أو حساب) ما تنحفظ. كلمات رسائل الرمز والدخول مقفلة وما تنعدل. «رجّع الافتراضي» لمجموعة، و«رجّع الكل للافتراضي» للكل (وتحتاج «احفظ…» عشان تنطبق).</p>
   <p><b>النسخ حسب التاريخ</b>: كل حفظ له «من تاريخ». الرسالة تنقرأ بآخر نسخة تاريخها قبل أو يساوي تاريخ العملية المكتوب في الرسالة، وإذا ما فيها تاريخ فتاريخ وصولها؛ فرسالة قديمة توصل متأخر تنقرأ بنسختها. قبل أول نسخة: الكلمات الافتراضية، وتنعرض «طريقة قراءة الرسائل قبل (التاريخ)». الحفظ بنفس تاريخ نسخة موجودة يستبدلها، ولو فيه نسخة أحدث تبقى هي، فالكلمات الجديدة تنطبق لين قبل تاريخها (المعاينة تنبهك). حذف نسخة يرجّع رسائل فترتها للنسخة اللي قبلها، والعمليات المحفوظة ما تتغير.</p>
   <p><b>المعاينة قبل الحفظ</b> (للرسائل من التاريخ وبعده، وما تغيّر شي): عمليات محفوظة بتتغير قراءتها، قبل ← بعد (1.7.1: الرسالة اللي ما لها صيغة تتعرّف من «المراجعة»، مو بالكلمات). «قبل» = اللي انقرأ من الرسالة فعلًا لما انحفظت عمليتها (أو آخر تصحيح لها). تختار الكل أو بعضها أو «احفظ للرسائل الجاية بس»، واللي ما صححته يطلع لك مرة ثانية في التعديل الجاي. <b>التصحيح</b> يمس اللي انقرأ من الرسالة بس: النوع، المبلغ والرسوم، الاسم، وسيلة الدفع، الرصيد، المرجع. ويبقى: النوع اللي غيّرته بيدك وتوابعه (البطاقة المسددة، المستفيد)، التصنيف اليدوي أو بقاعدة، المحل اللي اخترته أو ثبّته، الأغراض، المدينة، المجموعات، الملاحظة. العملية المدموجة مع كشف: قيمها تبقى، ويتصحح وسيلة الدفع (والاسم إذا ناقص) بس. المعاينة تعرض بس اللي بيتغير فعلًا في العملية. إذا التصحيح كمّل اسم محل ناقص، تنقفل مراجعة «ناقصة الحقول». عملية ما تنقرأ بالكلمات الجديدة (مثلًا حذفت كلمة مهمة) ما تتغير وتطلع تنبيه. الحفظ خطوة وحدة في سجل التعديلات وتقدر تتراجع عنها.</p>
   <h3 id="m-citytag">المدينة والمجموعة على العملية (1.7.0)</h3><p>تحت اسم العملية، قبل أي شارة: «🏷️ المجموعة» لكل مجموعة، و«📍 المدينة» للمدينة المعتمدة (بيدك أو من الموقع أو من «الفترات»)، و«📍 المدينة؟» بلون تنبيه لاقتراح موقع ما اعتمدته (بدل «بدون مدينة»، وفلتر «بدون مدينة» يشملها). «بدون مدينة» = ما لها مدينة ولا اقتراح. الموقع اللي تجاهلته ما يطلع له شي. في كل القوائم.</p>
   <h3 id="m-nocity">علامة «بدون مدينة» (1.6.0)</h3><p>العلامة على المشتريات والسحب والمصروف النقدي اللي ما لها مدينة معتمدة (ما لها مدينة، أو اقتراح موقع ما اعتمدته)، إلا اللي تجاهلت موقعها (للعملية نفسها أو لمحلها كله، 1.8.0) أو اللي ما تنحسب في الصرف. تحويلات الأشخاص والرسوم بدون علامة.</p>
-  <h3 id="m-periods">الفترات (1.7.0، كانت «فترات التجاهل»)</h3><p>في «المزيد». من تاريخ لتاريخ (بتاريخ العملية)، وفيها أي مجموعة من:</p><ul>
+  <h3 id="m-periods">الفترات (1.7.0، كانت «فترات التجاهل»)</h3><p>في «أنا». من تاريخ لتاريخ (بتاريخ العملية)، وفيها أي مجموعة من:</p><ul>
   <li><b>مدينة</b>: للمشتريات والسحب والمصروف النقدي بس (مو الأونلاين ولا التحويلات لأشخاص ولا الرسوم). عند الحفظ تختار: «اللي بدون مدينة بس»، أو «كل العمليات» (حتى اللي حطيت مدينتها بيدك، وترجع قيمتها القديمة لو حذفت الفترة). العملية اللي سجّل الجوال (الموقع) لها مدينة ثانية ما تتغير أبدًا: تطلع «N عمليات موقعها مختلف» في الصفحة والتنبيهات، وتختار «طبّق مدينة الفترة عليها كلها» أو تراجعها وحدة وحدة. وإذا وصل الموقع بعدين بمدينة ثانية لعملية أخذت مدينة الفترة، الموقع يغلب وترجع لقيمتها. <b>(1.8.0)</b> العمليات اللي يشملها تجاهل محلها ما تاخذ مدينة أي فترة، حتى مع «كل العمليات» (لو التجاهل «القادمة» بس، عملياته القديمة تاخذها عادي).</li>
   <li><b>مجموعة</b>: كل الصرف داخل الفترة (مشتريات، سحب، نقدي، تحويلات لأشخاص، ورسومها)، مو الدخل ولا الاسترداد (يتبع شراءه). <b>(1.8.0)</b> الفترة تبقى تضيف للمجموعة حتى لو المجموعة مخفية أو منتهية؛ ولو ربطت فترة بمجموعة منتهية يسألك: تخليها منتهية أو تعيد تفعيلها. <b>(1.7.1)</b> التحويل بين حساباتك وسداد البطاقة ما يدخلون المجموعة أبدًا، ولا رسومهم (واللي كان داخل منهم طلع مع التحديث، واللي يتغير نوعه بعدين إلى «بين حساباتي» أو سداد بطاقة يطلع وقتها؛ تقدر تضيف العملية للمجموعة بيدك). العملية اللي تشيل منها المجموعة بيدك ما ترجع لها، ولو رجعتها بيدك ترجع عادي.</li>
   <li><b>تجاهل</b> علامة «بدون مدينة» و/أو علامات التصنيف («بدون تصنيف» و«نوعها غير معروف» و«تحويلات لأشخاص ما صنفتها»): تختفي وما تنعد في «يحتاج منك» و«بيانات تحتاج قرارك». الأرقام ما تتغير، والفلتر يعرضها ومعها «متجاهلة».</li>
@@ -1549,10 +1617,10 @@ function vMethods() {
   <li><b>التنقل</b>: في نافذة العملية تسحب يمين أو يسار للعملية اللي بعدها أو قبلها بنفس ترتيب القائمة اللي فتحتها منها (من اليسار لليمين = اللي تحتها). في «عملية جديدة» التنقل ما يعلّمها «راجعتها». لو فيها أغراض ما انحفظت يسألك قبل. سحب النافذة لتحت من فوقها يسكّرها (نفس ✕). في «صرفياتك» تسحب بين الأيام (وبين الأشهر في «سنوي») وتعبر للأسبوع أو الدورة أو السنة المجاورة؛ بدون يوم مختار تتنقل الفترة كلها. ما يروح لأيام جاية.</li></ul>
   <h3 id="m-future">التاريخ في المستقبل (1.7.0)</h3><p>الإدخال اليدوي ما يقبل تاريخ بعد اليوم («التاريخ في المستقبل»). في استيراد الكشف، السطر اللي تاريخه بعد اليوم يطلع «تاريخ في المستقبل» في مراجعة الاستيراد وما ينحفظ إلا إذا اخترت «التاريخ صحيح، احفظها».</p>
   ${methods150()}
-  <h3 id="m-more">«المزيد» و«الأسئلة الشائعة» (1.8.0)</h3><p>صفحة «المزيد» نفس الصفحات، كل وحدة بضغطة، تحت خمس عناوين: <b>يحتاج منك</b> (المراجعة، التنبيهات)، <b>تحليلك</b> (التحليل والتخطيط، الدخل، المتاجر والمنتجات (1.8.5)، التقرير، حدود الصرف، مبالغ غير محسوبة في الصرفيات)، <b>رسائل البنك</b> (الرسائل البنكية، الصيغ، البنوك، كلمات قراءة الرسائل)، <b>تنظيم بياناتك</b> (المحلات، المستفيدون، التصنيفات، القواعد، الفترات)، <b>التطبيق</b> (الإعدادات، استيراد وتصدير الملفات، سجل التعديلات، طريقة الحساب، الأسئلة الشائعة). <b>(1.8.7)</b> «النسخ الاحتياطي» صار اسمها «استيراد وتصدير الملفات» وفيها كل شي يخص الملفات (التفصيل في «استيراد وتصدير الملفات» تحت)، و«سجل الاستيراد» انتقل لها. «التنبيهات» انشالت من داخل «التحليل والتخطيط» (باقية في «المزيد» وجرس الرئيسية).</p>
-  <p><b>رقم «المراجعة» (1.8.4)</b>: الرقم على «المراجعة» في «المزيد» وعلى «؟» في «الرئيسية» = كل اللي ينتظر قرارك بعدده: كل رسالة تنتظر بواحد (حتى الرسائل اللي بنفس الشكل وتطلع لك في بطاقة وحدة)، وكل عملية فيها «اختلاف بين مصدرين» بواحد (قبل كان كل نوع اختلاف بواحد)، وكل عملية ما راجعتها، وكل عملية «أي محل؟»، وكل صيغة تنتظر اعتمادك، وكل «انحسبت مكررة بدون دليل حاسم». ونفس العد على عنوان «رسائل تحتاج قرارك» داخل «المراجعة».</p>
+  <h3 id="m-more">«أنا» و«الأسئلة الشائعة» (1.8.0)</h3><p>صفحة «أنا» نفس الصفحات، كل وحدة بضغطة، تحت خمس عناوين: <b>يحتاج منك</b> (المراجعة، التنبيهات)، <b>تحليلك</b> (التحليل والتخطيط، الدخل، المتاجر والمنتجات (1.8.5)، التقرير، حدود الصرف، مبالغ غير محسوبة في الصرفيات)، <b>رسائل البنك</b> (الرسائل البنكية، الصيغ، البنوك، كلمات قراءة الرسائل)، <b>تنظيم بياناتك</b> (المحلات، المستفيدون، التصنيفات، القواعد، الفترات)، <b>التطبيق</b> (الإعدادات، استيراد وتصدير الملفات، سجل التعديلات، طريقة الحساب، الأسئلة الشائعة). <b>(1.8.7)</b> «النسخ الاحتياطي» صار اسمها «استيراد وتصدير الملفات» وفيها كل شي يخص الملفات (التفصيل في «استيراد وتصدير الملفات» تحت)، و«سجل الاستيراد» انتقل لها. «التنبيهات» انشالت من داخل «التحليل والتخطيط» (باقية في 🔔 «يحتاج منك» بالرئيسية).</p><h3 id="m-home">الرئيسية والحلقة (1.9.4)</h3><p>الرقم الكبير = الإنفاق الحقيقي للدورة الحالية لين اليوم. <b>معدلك لنفس اليوم</b> = متوسط الإنفاق الحقيقي في أول N يوم من آخر 3 دورات مكتملة (N = الأيام اللي مضت من هالدورة، والدورة الأقصر تنحسب كاملة). الفرق بالنسبة: (هالدورة − المعدل) ÷ المعدل، و±3٪ = «قريب من معدلك». <b>الحلقة</b> = الإنفاق الحقيقي ÷ متوسط الدورات الثلاث كاملة (تقف عند الامتلاء)، وقبل أول دورة مكتملة = الأيام اللي مضت ÷ أيام الدورة. «باقي N يوم» = من اليوم لين آخر يوم في الدورة. مقارنة بس: ما فيها ميزانية ولا تغيّر أي رقم ثاني.</p>
+  <p><b>رقم «المراجعة» (1.8.4)</b>: الرقم على 🔔 في «الرئيسية» (1.9.4: كان على «المراجعة» و«؟») = كل اللي ينتظر قرارك بعدده، ومعه التنبيهات: كل رسالة تنتظر بواحد (حتى الرسائل اللي بنفس الشكل وتطلع لك في بطاقة وحدة)، وكل عملية فيها «اختلاف بين مصدرين» بواحد (قبل كان كل نوع اختلاف بواحد)، وكل عملية ما راجعتها، وكل عملية «أي محل؟»، وكل صيغة تنتظر اعتمادك، وكل «انحسبت مكررة بدون دليل حاسم». ونفس العد على عنوان «رسائل تحتاج قرارك» داخل «المراجعة».</p>
   <p><b>الأسئلة الشائعة</b>: أسئلة «كيف أسوي…؟» مجمعة حسب الموضوع، وكل جواب خطوات قصيرة، وأغلبها معها زر يودي للصفحة المعنية وزر لفقرته هنا. البحث فيها على جهازك (ما ينرسل شي)، ويطابق السؤال وكلماته المفتاحية ونص الجواب، ويتحمل الأخطاء الإملائية: يتجاهل الهمزات وة/ه وى/ي والتشكيل و«ال»، ويقبل غلطة حرف في الكلمة اللي 4 حروف أو أكثر (وحرفين في 6 أو أكثر) بشرط أول حرف صحيح. لو ما لقى مطابق يعرض أقرب الأسئلة. هذا التسامح للأسئلة الشائعة بس: مطابقة أسماء الأشخاص والمحلات تبقى دقيقة مثل ما هي.</p>
-  <h3 id="m-files">استيراد وتصدير الملفات (1.8.7)</h3><p>صفحة في «المزيد» تحت «التطبيق» (كانت «النسخ الاحتياطي»)، فيها كل شي يخص الملفات: <b>النسخة الاحتياطية</b> (تصدير واستعادة، مثل قبل)، و<b>رفع كشف البنك</b> (انتقل من «إضافة واستيراد»)، و<b>سجل الاستيراد</b> (انتقل من «المزيد»)، و<b>مشاركة الأسعار واستيرادها</b> (انتقلت من «المتاجر والمنتجات»)، و<b>التصدير والاستيراد المختار</b>، و<b>فاتورة الشراء</b> (1.8.8، شرحها في «فاتورة الشراء»).</p><ul>
+  <h3 id="m-files">استيراد وتصدير الملفات (1.8.7)</h3><p>صفحة في «أنا» تحت «التطبيق» (كانت «النسخ الاحتياطي»)، فيها كل شي يخص الملفات: <b>النسخة الاحتياطية</b> (تصدير واستعادة، مثل قبل)، و<b>رفع كشف البنك</b> (انتقل من «إضافة واستيراد»)، و<b>سجل الاستيراد</b> (انتقل من «أنا»)، و<b>مشاركة الأسعار واستيرادها</b> (انتقلت من «المتاجر والمنتجات»)، و<b>التصدير والاستيراد المختار</b>، و<b>فاتورة الشراء</b> (1.8.8، شرحها في «فاتورة الشراء»).</p><ul>
   <li><b>التصدير المختار</b>: ملف واحد فيه اللي تختاره من إعداداتك، مو عملياتك: المحلات، التصنيفات اللي أضفتها، صيغ رسائل البنك المعتمدة، البنوك وأشكال التاريخ، كلمات قراءة الرسائل، المدن اللي أضفتها أو أضفت لها أسماء ثانية، والمنتجات بدون أسعار. كل نوع تختار «الكل» أو تحدد عناصر منه («الكل» يشمل اللي ينضاف بعدين لين تشيل واحد). <b>القواعد والمستفيدون ما يطلعون أبدًا</b>، ولا العمليات ولا الحسابات ولا البطاقات ولا الأرصدة. التصنيف اللي يحتاجه محل أو منتج اخترته يطلع معه تلقائي (وعند المستلم ما ينضاف إلا لو احتاجه فعلًا). والمحل اللي جاك من أسعار شخص ثاني ما يطلع. «الملف لمين؟» ينسأل كل مرة تفتح التصدير، و«تحديد» لنوع ما اخترته يبدأ بدون تحديد.</li>
   <li><b>«الملف لمين؟»</b> لازم تختار قبل التصدير. <b>«لي أنا»</b> (جوال ثاني، أو بداية جديدة): كل شي كما هو: اسم الفاتورة والتكرار والضرورة و«التزام دائم» و«فرص التوفير» والوصف والمدينة و«تجاهل الموقع» لكل محل، وخصائص التصنيفات، والأمثلة الحقيقية من رسائلك. <b>«لشخص ثاني»</b>: المحل يطلع باسمه وأسماء فواتيره وتصنيفه بس، والتصنيف باسمه وشكله (الإيموجي واللون) بس، وأمثلة الصيغ وأشكال التاريخ تنبني من جديد بقيم وهمية (مثل «محل تجريبي» و100.00 و01/01/2025) فما فيها شي من رسائلك. والصيغة اللي في نصها الثابت رقم ما تطلع لشخص ثاني (البرنامج يحفظ أي رقم في نص الصيغة الثابت كـ«أي رقم»، فهذي نادرة)، <b>النص الثابت في الصيغة ينرسل كما هو</b>: لو فيه كلمة من رسالتك ما حددتها خانة (مثل اسمك أو اسم محل) بتطلع معها، فالتصدير ينبهك، وفي «تحديد» الصيغ يطلع لك نص كل صيغة الثابت عشان تشيل اللي ما تبيه. اسم الصيغة اللي كتبته ما يطلع لشخص ثاني. والملف اللي مكتوب فيه إنه لشخص ثاني ما ينقرأ منه إلا اللي ينرسل لشخص ثاني، حتى لو فيه شي زيادة.</li>
   <li><b>البنوك</b>: اسم البنك وأسماء مرسليه وأشكال التاريخ. موافقتك على قراءة رسائل البنك (اللي توافق عليها أول ما يجيك بنك جديد) والمرسل المتجاهل <b>ما تنتقل</b>: كل واحد يقررها بنفسه. والمرسل الجديد من الملف ما يندمج في بنك عندك (عشان ما ياخذ موافقتك على قراءة رسائله)، يندمج بس مع مرسل جديد من نفس الملف.</li>
@@ -1773,7 +1841,7 @@ async function cardPolicyFollowUps(res) {
     const one = rs.length === 1, th = rs[0].then || {};
     const ok = await ask(`<h3>${one ? 'قاعدة تعارض خيارك' : 'قواعد تعارض خيارك'}<span class="sp"></span><button class="close" data-action="answer" data-val="">×</button></h3>
       <div class="small">${one ? 'القاعدة' : 'القواعد'} ${rs.map(r => `<b>«${esc(r.name || 'قاعدة')}»</b>`).join(' و')} ${one ? 'تحوّل' : 'يحوّلون'} سداد هالبطاقة إلى «${TYPE_L[th.type] || ''}»${th.categoryId ? ` و${one ? 'تصنفه' : 'يصنفونه'} «${esc(E.catName(st, th.categoryId))}»` : ''}. القاعدة أقوى من خيار البطاقة، فلو بقيت شغالة السدادات الجاية ${res.mode === 'skip' ? 'بترجع تنحسب صرف' : 'ما راح تنحسب صرف'}.</div>
-      <div class="small muted" style="margin-top:6px">الإيقاف ما يحذف القاعدة ولا يغيّر عملية سابقة. ترجع تشغّلها متى ما بغيت من «المزيد» ← «القواعد».</div>
+      <div class="small muted" style="margin-top:6px">الإيقاف ما يحذف القاعدة ولا يغيّر عملية سابقة. ترجع تشغّلها متى ما بغيت من «أنا» ← «القواعد».</div>
       <div class="btns" style="margin-top:12px"><button class="btn p" data-action="answer" data-val="yes">${one ? 'وقّف القاعدة' : 'وقّف القواعد'}</button><button class="btn" data-action="answer" data-val="">خلّها شغالة</button></div>`);
     if (ok === 'yes') { out.rules = E.setRulesEnabled(st, res.rules, false); await persist('إيقاف قاعدة تعارض خيار البطاقة'); render(); }
     else out.rulesLeft = rs.map(r => r.name || 'قاعدة');
@@ -2599,6 +2667,7 @@ const A = {
     if (first) toast('اضغط أي يوم ثاني تضيفه، واضغطه مرة ثانية تشيله', 3500);
   },
   clearSel: (el, ev) => { if (ev) ev.stopPropagation(); S.selDay = null; S.selMulti = null; render(); },
+  paceInfo: () => sheetPaceInfo(), // 1.9.4
   weekToSpend: (el) => { S.period = E.weekOf(E.todayISO()); S.selDay = (el && el.dataset.d) || null; S.selMulti = null; go('spend'); },
   accDrill: (el) => go('txs', { filters: { kind: 'all', accountId: el.dataset.id, allTime: true } }),
   allTxs: () => go('txs', { filters: { kind: 'all', allTime: true } }),
@@ -2807,7 +2876,7 @@ const A = {
   pickBg: (el, ev) => { if (ev.target === el) finishPick(null); },
   deleteTx: async (el) => {
     const id = el.dataset.id;
-    if (!await confirmBox('حذف العملية', 'تختفي من العمليات ومن كل الأرقام. ترجعها من «المحذوفة» (آخر صفحة العمليات) أو بزر التراجع ↶. لو جات نفس العملية مرة ثانية من كشف أو رسالة، أسألك قبل ما أرجعها.', 'حذف', true)) return afterTx(id);
+    if (!await confirmBox('حذف العملية', 'تختفي من العمليات ومن كل الأرقام. ترجعها من «المحذوفة» (آخر صفحة العمليات) أو بزر «تراجع» في الرسالة اللي تطلع تحت، أو من «سجل التعديلات». لو جات نفس العملية مرة ثانية من كشف أو رسالة، أسألك قبل ما أرجعها.', 'حذف', true)) return afterTx(id);
     E.deleteTx(store(), id); await persist('حذف عملية'); render();
     if (S.flow) { S.items = null; flowAdvance(); }
     else if (S.newList) { S.newList.ids = S.newList.ids.filter(x => x !== id); renderNewList(); }
@@ -3288,7 +3357,7 @@ Object.assign(A, {
   bulkDel: async () => {
     const ids = Array.from(S.sel), st = store();
     if (!ids.length) return;
-    if (!await confirmBox('حذف', `بتنحذف ${cnt(ids.length, 'op')} من العمليات ومن كل الأرقام. ترجعها من «المحذوفة» أو بزر التراجع ↶.`, 'حذف', true)) return;
+    if (!await confirmBox('حذف', `بتنحذف ${cnt(ids.length, 'op')} من العمليات ومن كل الأرقام. ترجعها من «المحذوفة» أو بزر «تراجع» في الرسالة اللي تطلع تحت، أو من «سجل التعديلات».`, 'حذف', true)) return;
     const n = E.bulkDelete(st, ids); await persist('حذف جماعي'); S.sel = new Set(); render(); toast(`انحذفت ${cnt(n, 'op')}`);
   },
   // الحدود
@@ -3472,9 +3541,9 @@ async function restoreFrom(file) {
 
 
 /* ================= 1.5.0 (MVP1.2): الأغراض، المدن، المجموعات، الالتزامات، التوقع، السيولة، الحجوزات، التوفير، الضروري والكمالي، المقارنات، السنوي، التنبيهات ================= */
-Object.assign(TITLES, { insights: 'التحليل', forecast: 'توقع الدورة', liquidity: 'السيولة', commitments: 'الالتزامات الدائمة', reserves: 'المحجوز', savings: 'فرص التوفير',
+Object.assign(TITLES, { insights: 'التحليل', forecast: 'توقع الدورة', liquidity: 'السيولة', commitments: 'الأقساط والفواتير الثابتة', reserves: 'المحجوز', savings: 'فرص التوفير',
   necessity: 'ضروري وكمالي', compare: 'المقارنات', annual: 'السنوي', cities: 'المدن', products: 'المنتجات', items: 'الأغراض', pcats: 'التصنيفات', groups: 'المجموعات', group: 'المجموعة', alerts: 'التنبيهات' });
-Object.assign(NAV_OF, { insights: 'more', alerts: 'more', forecast: 'insights', liquidity: 'insights', commitments: 'insights', reserves: 'insights', savings: 'insights', necessity: 'insights', compare: 'insights',
+Object.assign(NAV_OF, { insights: 'more', alerts: 'inbox', forecast: 'insights', liquidity: 'insights', commitments: 'insights', reserves: 'insights', savings: 'insights', necessity: 'insights', compare: 'insights',
   annual: 'insights', cities: 'insights', products: 'insights', items: 'products', pcats: 'products', groups: 'insights', group: 'groups' });
 const CAD_L = E.CAD_L;
 const LIQ_L = { spendable: 'قابل للصرف', savings: 'ادخار', excluded: 'مستثنى من السيولة', none: 'سيولة غير محددة' };
@@ -3525,7 +3594,7 @@ function filtersLine150(f) {
   if (f.cityId) out.push('المدينة: ' + cityName(f.cityId) + (f.cityMode === 'withGps' ? ' (مع اقتراحات الموقع)' : ' (المعتمدة فقط)'));
   if (f.noCity) out.push('بدون مدينة');
   if (f.groupId) { const g = store().get('groups', f.groupId); out.push('المجموعة: ' + (g ? g.name : '—')); }
-  if (f.rate && !f.label) out.push('الإنفاق المتغير');
+  if (f.rate && !f.label) out.push('صرفك اليومي');
   if (f.savings) out.push('مؤهل للتوفير' + (f.savingsCat ? ': ' + bucketName(f.savingsCat) : ''));
   return out;
 }
@@ -3576,7 +3645,7 @@ function txChainFields(t) {
   const o = (v, cur, l) => `<option value="${v}" ${String(cur == null ? '' : cur) === v ? 'selected' : ''}>${l}</option>`;
   return `<div class="grid2"><div><label class="f">التزام دائم</label><select id="s_com">${o('', t.isCommitment, `افتراضي (${yn(dc)})`)}${o('true', t.isCommitment, 'نعم')}${o('false', t.isCommitment, 'لا')}</select></div>
     <div><label class="f">يدخل فرص التوفير</label><select id="s_sav">${o('', t.savingsEligible, `افتراضي (${yn(ds)})`)}${o('true', t.savingsEligible, 'نعم')}${o('false', t.savingsEligible, 'لا')}</select></div></div>
-    <label class="f"><input type="checkbox" id="s_rx" ${E.isRateExcluded(st, 'transaction', t.id) ? 'checked' : ''}> استثنها من معدل الإنفاق المتغير (التوقع)</label>`;
+    <label class="f"><input type="checkbox" id="s_rx" ${E.isRateExcluded(st, 'transaction', t.id) ? 'checked' : ''}> استثنها من معدل صرفك اليومي (التوقع)</label>`;
 }
 function subjectChainFields(o, kind, recNec) {
   const st = store(), op = (v, cur, l) => `<option value="${v}" ${String(cur == null ? '' : cur) === v ? 'selected' : ''}>${l}</option>`;
@@ -3585,7 +3654,7 @@ function subjectChainFields(o, kind, recNec) {
     <div><label class="f">الضرورة</label><select id="sc_nec">${op('', o.defaultNecessityType, 'من التصنيف')}${op('essential', o.defaultNecessityType, 'ضروري')}${op('discretionary', o.defaultNecessityType, 'كمالي')}</select></div>`;
   h += `<div><label class="f">التزام دائم</label><select id="sc_com">${op('', o.isCommitment, 'من التصنيف')}${op('true', o.isCommitment, 'نعم')}${op('false', o.isCommitment, 'لا')}</select></div>
     <div><label class="f">يدخل فرص التوفير</label><select id="sc_sav">${op('', o.savingsEligible, 'من التصنيف')}${op('true', o.savingsEligible, 'نعم')}${op('false', o.savingsEligible, 'لا')}</select></div></div>
-    <label class="f"><input type="checkbox" id="sc_rx" ${E.isRateExcluded(st, kind, o.id) ? 'checked' : ''}> استثنه من معدل الإنفاق المتغير (التوقع)</label>`;
+    <label class="f"><input type="checkbox" id="sc_rx" ${E.isRateExcluded(st, kind, o.id) ? 'checked' : ''}> استثنه من معدل صرفك اليومي (التوقع)</label>`;
   return h;
 }
 function readSubjectChain(o, kind) {
@@ -3774,7 +3843,7 @@ function vInsights() {
   return `<div class="card"><h2>الدورة الحالية</h2><div class="list">
     ${item('forecast', 'توقع نهاية الدورة', fc ? `توقع ${fmt(fc.total)} · الفائض المتوقع ${fmt(fc.surplus)}${fc.confidence === 'low' ? ' · ثقة منخفضة' : ''}` : 'ما فيه دورة حالية', 'trend', PAL.violet)}
     ${item('liquidity', 'السيولة القابلة للصرف', L && L.known ? fmt(L.total) : 'تحتاج رصيد حساب معروف (كشف أو رسالة فيها الرصيد)', 'wallet', PAL.green)}
-    ${item('commitments', 'الالتزامات الدائمة' + (cmL.some(c => c.status !== 'approved' || c.changed || c.multi) ? ` <span class="cnt">${cmL.filter(c => c.status !== 'approved' || c.changed || c.multi).length}</span>` : ''), `${cmL.length} التزام${cmL.some(c => c.status !== 'approved') ? ` · ${cmL.filter(c => c.status !== 'approved').length} ينتظر اعتمادك` : ''}${cmL.some(c => c.changed) ? ' · تغيّر سعر بعضها' : ''}${cmL.some(c => c.multi) ? ' · أكثر من دفعة في دورة' : ''}${sug ? ` · ${sug} مقترح يحتاج مراجعتك` : ''}`, 'repeat', PAL.blue)}
+    ${item('commitments', 'الأقساط والفواتير الثابتة' + (cmL.some(c => c.status !== 'approved' || c.changed || c.multi) ? ` <span class="cnt">${cmL.filter(c => c.status !== 'approved' || c.changed || c.multi).length}</span>` : ''), `${cmL.length} التزام${cmL.some(c => c.status !== 'approved') ? ` · ${cmL.filter(c => c.status !== 'approved').length} ينتظر اعتمادك` : ''}${cmL.some(c => c.changed) ? ' · تغيّر سعر بعضها' : ''}${cmL.some(c => c.multi) ? ' · أكثر من دفعة في دورة' : ''}${sug ? ` · ${sug} مقترح يحتاج مراجعتك` : ''}`, 'repeat', PAL.blue)}
     ${item('reserves', 'الأموال المحجوزة', res.total ? fmt(res.total) : 'ما فيه حجوزات', 'lock', PAL.gray)}
     ${item('savings', 'فرص التوفير', 'الرجوع لسلوكك الطبيعي في الكماليات', 'piggy', PAL.magenta)}
   </div></div><div class="card"><h2>التحليل</h2><div class="list">
@@ -3809,13 +3878,13 @@ function vForecast() {
     ${rowR(dirI('inn', 'n'), 'الدخل', money(fc.income), drillAttr(fc.incomeTxIds, 'دخل الدورة'), cnt(fc.incomeTxIds.length, 'op'))}
     ${rowR(dirI('wallet'), 'الفائض المتوقع ' + FC, money(fc.surplus, fc.surplus < 0 ? 'neg' : ''), '', 'الدخل − الإنفاق المتوقع')}</div></div>`;
   h += `<div class="card"><h2>معدل التوقع: <span class="num">${fmt(fc.rate)}</span> يوميًا</h2>`;
-  if (fc.rateSource === 'current') h += `<p class="small">مضى 7 أيام أو أكثر من الدورة، فالمعدل = الإنفاق المتغير لهذي الدورة ÷ الأيام اللي مضت.</p>`;
-  else if (fc.rateSource === 'history') h += `<p class="small">مضى أقل من 7 أيام، فالمعدل = وسيط الإنفاق المتغير اليومي لآخر 3 دورات مكتملة (ما نخلط أيام الدورة السابقة مع الحالية). بعد 7 أيام يتحول لمعدل الدورة الحالية.</p>
-    <div class="list">${fc.history.map(x => `<div class="it" ${drillAttr(x.txIds, 'الإنفاق المتغير ' + fperiod(x.cycle), { rate: true })}><div class="m"><div class="t">${fperiod(x.cycle)}</div><div class="s">${fmt(x.amount)} ÷ ${x.days} يوم</div></div><span class="num">${fmt(x.rate)}</span></div>`).join('')}</div>`;
+  if (fc.rateSource === 'current') h += `<p class="small">مضى 7 أيام أو أكثر من الدورة، فالمعدل = مجموع صرفك اليومي (غير الثابت) في هذي الدورة ÷ الأيام اللي مضت.</p>`;
+  else if (fc.rateSource === 'history') h += `<p class="small">مضى أقل من 7 أيام، فالمعدل = وسيط صرفك اليومي لآخر 3 دورات مكتملة (ما نخلط أيام الدورة السابقة مع الحالية). بعد 7 أيام يتحول لمعدل الدورة الحالية.</p>
+    <div class="list">${fc.history.map(x => `<div class="it" ${drillAttr(x.txIds, 'صرفك اليومي ' + fperiod(x.cycle), { rate: true })}><div class="m"><div class="t">${fperiod(x.cycle)}</div><div class="s">${fmt(x.amount)} ÷ ${x.days} يوم</div></div><span class="num">${fmt(x.rate)}</span></div>`).join('')}</div>`;
   else h += `<p class="small">ما فيه 3 دورات مكتملة، فالمعدل من بيانات الدورة الحالية بس (ثقة منخفضة). بعد 7 أيام يصير المعدل الطبيعي للدورة.</p>`;
-  h += `</div><div class="card"><h2>المعدلات</h2><p class="small muted">الإنفاق المتغير = الإنفاق الحقيقي ناقص التحويلات الداخلية وسداد البطاقات والعمليات بأثر صفر و«الالتزامات الدائمة» واستثناءاتك. السحب النقدي والخارج غير المعروف يبقون صرف.</p><div class="rows">
-    ${rowR('', 'معدل الدورة الحالية (المتغير)', money(cr.cycleRate), drillAttr(cr.variable.txIds, 'الإنفاق المتغير في الدورة', { rate: true }), `${fmt(cr.variable.amount)} ÷ ${cr.elapsed} يوم`)}
-    ${rowR('', 'معدل آخر 7 أيام داخل الدورة', cr.last7 ? money(cr.last7.rate) : '<span class="muted small">بعد 7 أيام</span>', cr.last7 ? drillAttr(cr.last7.txIds, 'الإنفاق المتغير آخر 7 أيام', { rate: true }) : '', cr.last7 ? `${fmt(cr.last7.amount)} ÷ 7` : 'ما يدخل فيه أيام من الدورة السابقة')}
+  h += `</div><div class="card"><h2>المعدلات</h2><p class="small muted">صرفك اليومي = الإنفاق الحقيقي ناقص التحويلات الداخلية وسداد البطاقات والعمليات بأثر صفر و«الأقساط والفواتير الثابتة» واستثناءاتك. السحب النقدي والخارج غير المعروف يبقون صرف.</p><div class="rows">
+    ${rowR('', 'معدل الدورة الحالية (المتغير)', money(cr.cycleRate), drillAttr(cr.variable.txIds, 'صرفك اليومي في الدورة', { rate: true }), `${fmt(cr.variable.amount)} ÷ ${cr.elapsed} يوم`)}
+    ${rowR('', 'معدل آخر 7 أيام داخل الدورة', cr.last7 ? money(cr.last7.rate) : '<span class="muted small">بعد 7 أيام</span>', cr.last7 ? drillAttr(cr.last7.txIds, 'صرفك اليومي آخر 7 أيام', { rate: true }) : '', cr.last7 ? `${fmt(cr.last7.amount)} ÷ 7` : 'ما يدخل فيه أيام من الدورة السابقة')}
     ${rowR('', 'معدل الأيام المنقضية (كل الصرف)', money(cr.elapsedRate), drillAttr(cr.all.txIds, 'كل صرف الدورة'), `${fmt(cr.all.amount)} ÷ ${cr.elapsed} يوم`)}</div></div>`;
   // 1.8.1: لكل التزام: المتوقع للدورة، المدفوع، والمتبقي المتوقع (المتوقع − المدفوع، بحد أدنى صفر). اللي ما له مبلغ دورة موثوق ما ينضاف
   if (fc.upcoming.length) h += `<div class="card"><h2>الالتزامات في هالدورة ${FC}</h2><p class="small muted">المتبقي المتوقع = المتوقع للدورة − المدفوع منه في الدورة (وما ينزل تحت الصفر). اللي اندفع من الالتزام ما ينحسب مرة ثانية.</p>
@@ -3866,7 +3935,7 @@ function sheetAccLiq(id) {
 function recLine(r) {
   return `${CAD_L[r.cadence] || r.cadence} · المعتاد <span class="num">${fmt(r.expectedAmount)}</span>${r.amountMin !== r.amountMax ? ` (${fmt(r.amountMin)}–${fmt(r.amountMax)})` : ''} · آخر ${fdate(r.lastDate)} · القادمة ${fdate(E.nextDue(r, today0(), store()))}`;
 }
-// 1.7.1: «الالتزامات الدائمة»: كل جهة معلّمة «التزام دائم» لها خطة: سؤال اعتماد المبلغ، نظام الدفعات (شهري/متغير)، والقيمة (ثابت/متغير).
+// 1.7.1: «الأقساط والفواتير الثابتة»: كل جهة معلّمة «التزام دائم» لها خطة: سؤال اعتماد المبلغ، نظام الدفعات (شهري/متغير)، والقيمة (ثابت/متغير).
 // اللي تنتظر جوابك ما تنحسب التزام. تنبيه لما يتغير السعر، ولما تجي أكثر من دفعة في نفس الدورة
 const commitDispl = (c) => c.shown != null ? money(c.shown) : '<span class="muted">—</span>';
 const avgUnit = (n, w) => n === 1 ? (w === 'pay' ? 'آخر دفعة' : 'آخر دورة') : `آخر ${n} ${w === 'pay' ? 'دفعات' : 'دورات'}`;
@@ -3918,12 +3987,12 @@ function vCommitments() {
   const CR = E.commitRemaining(st, today), crOk = CR.items.filter(u => !u.incomplete); // 1.8.1: المتبقي = المتوقع للدورة − المدفوع
   const pend = L.filter(c => c.status !== 'approved'), changed = L.filter(c => c.changed), multi = L.filter(c => c.multi);
   const head = (c) => `<div class="rvh"><b>${esc(c.name)}</b><span class="sp" style="flex:1"></span><a data-action="commitOpen" data-k="${esc(c.key)}">التفاصيل</a></div>`;
-  let h = `<div class="card rows">${R ? rowR(dirI('repeat'), 'الالتزامات الدائمة المدفوعة هذي الدورة', money(R.commitments), 'data-action="kpi" data-kind="commitments" data-p="cur"', cnt(R.commitmentItems.length, 'op')) : ''}
+  let h = `<div class="card rows">${R ? rowR(dirI('repeat'), 'الأقساط والفواتير الثابتة المدفوعة هذي الدورة', money(R.commitments), 'data-action="kpi" data-kind="commitments" data-p="cur"', cnt(R.commitmentItems.length, 'op')) : ''}
     ${rowR(dirI('cal'), 'المتبقي المتوقع للدورة ' + FC, money(CR.total), goAttr('forecast'), (crOk.length ? `المتوقع ${fmt(CR.expectedTotal)} − المدفوع ${fmt(CR.paidTotal)}` : 'ما فيه التزامات معتمدة لهالدورة') + (CR.incomplete ? ` · <span class="warn-t">${CR.incomplete === 1 ? 'واحد توقعه' : CR.incomplete + ' توقعها'} غير مكتمل</span>` : '') + (up.length ? `<br>المواعيد القادمة: ${up.map(u => esc(u.name) + ' ' + fdate(u.date)).slice(0, 3).join('، ')}` : ''))}</div>`;
   if (pend.length) h += `<div class="card" id="cmPend"><h2>تنتظر اعتماد مبلغها (${pend.length})</h2><p class="small muted">لين تجاوب، ما تنحسب التزام ومبالغها مع «غير محدد».</p>${pend.map(c => `<div class="rv">${head(c)}${commitAskHtml(c)}</div>`).join('')}</div>`;
   if (changed.length) h += `<div class="card"><h2>تغيّر سعرها (${changed.length})</h2><p class="small muted">آخر مبلغ يختلف عن المعتمد بأكثر من حد التنبيه (${alertTxt({ mode: cfg.alertMode, value: cfg.alertValue })}، أو الحد الخاص بالالتزام).</p>${changed.map(c => `<div class="rv">${head(c)}${commitPriceHtml(c)}</div>`).join('')}</div>`;
   if (multi.length) h += `<div class="card"><h2>${ico('alert')} أكثر من دفعة في نفس الدورة (${multi.length})</h2>${multi.map(c => `<div class="rv">${head(c)}${commitMultiHtml(c)}</div>`).join('')}</div>`;
-  h += `<div class="card"><h2>الالتزامات الدائمة <span class="sp"></span><span class="muted">${L.length}</span></h2>${L.length ? `<div class="list">${L.map(c => `<div class="it" data-action="commitOpen" data-k="${esc(c.key)}">${icCircle({ color: c.status !== 'approved' ? PAL.gray : (c.changed || c.multi) ? PAL.orange : PAL.blue, icon: c.subjectType === 'merchant' ? 'store' : 'person' }, 's')}<div class="m"><div class="t">${esc(c.name)}${c.status !== 'approved' ? ' <span class="b w">ينتظر اعتمادك</span>' : ''}${c.changed ? ' <span class="b w">تغيّر السعر</span>' : ''}${c.multi ? ' <span class="b w">⚠️ أكثر من دفعة</span>' : ''}${c.status === 'approved' && c.value === 'variable' ? ' <span class="b n">قيمته متغيرة</span>' : ''}${c.status === 'approved' && c.pay === 'variable' ? ' <span class="b n">دفعاته متغيرة</span>' : ''}</div><div class="s">${commitLine(c)}</div></div>${commitDispl(c)}</div>`).join('')}</div>`
+  h += `<div class="card"><h2>الأقساط والفواتير الثابتة <span class="sp"></span><span class="muted">${L.length}</span></h2>${L.length ? `<div class="list">${L.map(c => `<div class="it" data-action="commitOpen" data-k="${esc(c.key)}">${icCircle({ color: c.status !== 'approved' ? PAL.gray : (c.changed || c.multi) ? PAL.orange : PAL.blue, icon: c.subjectType === 'merchant' ? 'store' : 'person' }, 's')}<div class="m"><div class="t">${esc(c.name)}${c.status !== 'approved' ? ' <span class="b w">ينتظر اعتمادك</span>' : ''}${c.changed ? ' <span class="b w">تغيّر السعر</span>' : ''}${c.multi ? ' <span class="b w">⚠️ أكثر من دفعة</span>' : ''}${c.status === 'approved' && c.value === 'variable' ? ' <span class="b n">قيمته متغيرة</span>' : ''}${c.status === 'approved' && c.pay === 'variable' ? ' <span class="b n">دفعاته متغيرة</span>' : ''}</div><div class="s">${commitLine(c)}</div></div>${commitDispl(c)}</div>`).join('')}</div>`
     : '<div class="muted small">ما فيه للحين. «التزام دائم» تحدده أنت على التصنيف أو الفرعي أو المحل أو المستفيد أو العملية نفسها، أو توافق على المقترح تحت.</div>'}
     ${(E.commitmentGroups(st).none || []).length ? `<p class="small muted" style="margin-top:8px">و${cnt(E.commitmentGroups(st).none.length, 'op')} التزام بدون محل أو مستفيد (تدخل المجموع بس). <a ${drillAttr(E.commitmentGroups(st).none.map(t => t.id), 'التزامات بدون جهة')}>اعرضها</a></p>` : ''}</div>`;
   h += undefinedBanner('commit', cur, 'من صرف هذي الدورة ما حددت هل هو «التزام دائم» أو لا');
@@ -3937,7 +4006,7 @@ function vCommitments() {
   h += `<div class="card"><h2>المتكررة المؤكدة <span class="sp"></span><span class="muted small">للتوقع والحجز</span></h2>${conf.length ? `<div class="list">${conf.map(r => `<div class="it" data-action="recEdit" data-id="${r.id}">${icCircle({ color: E.recIsFlagged(st, r) ? PAL.blue : PAL.gray, icon: 'repeat' }, 's')}<div class="m"><div class="t">${esc(E.subjectName(st, r))}${E.recIsFlagged(st, r) ? ' <span class="b">التزام دائم</span>' : ''}${r.reserve ? ' <span class="b n">محجوز له</span>' : ''}</div><div class="s">${recLine(r)}</div></div>${ico('chevL', 'chev')}</div>`).join('')}</div>` : '<div class="muted small">ما فيه للحين.</div>'}</div>`;
   if (dis.length) h += `<div class="card"><details><summary class="muted">رفضتها (${dis.length})</summary><div class="list">${dis.map(r => `<div class="it" style="cursor:default"><div class="m"><div class="t">${esc(E.subjectName(st, r))}</div><div class="s">${recLine(r)}</div></div><button class="btn" data-action="recRestore" data-id="${r.id}">رجّعه مقترح</button></div>`).join('')}</div></details></div>`;
   h += `<div class="card prose"><p class="small">أربع خصائص مستقلة، وكلها تبدأ «غير محدد» لين تحددها: <b>التكرار</b> (متكرر أو متغير)، <b>الضرورة</b> (ضروري أو كمالي)، <b>التزام دائم</b>، و<b>فرص التوفير</b>. كل وحدة تتحدد بالأدق: العملية ← المحل أو المستفيد ← الفرعي ← التصنيف.
-    «الالتزامات الدائمة» = الصرف المعلّم «التزام دائم» (ما يشترط تكرار). كل محل أو مستفيد يصير التزام يسألك التطبيق عن مبلغه المعتمد (يقترح آخر فاتورة)، وما ينحسب التزام لين تجاوب. إذا آخر 3 دفعات له متساوية ينعتمد بدون سؤال. حد التنبيه وعدد المتوسط من <a data-action="go" data-view="settings">الإعدادات</a>.</p></div>`;
+    «الأقساط والفواتير الثابتة» = الصرف المعلّم «التزام دائم» (ما يشترط تكرار). كل محل أو مستفيد يصير التزام يسألك التطبيق عن مبلغه المعتمد (يقترح آخر فاتورة)، وما ينحسب التزام لين تجاوب. إذا آخر 3 دفعات له متساوية ينعتمد بدون سؤال. حد التنبيه وعدد المتوسط من <a data-action="go" data-view="settings">الإعدادات</a>.</p></div>`;
   return h;
 }
 const MARK_L = { exception: 'استثناء', arrears: 'تعثر (حق دورة سابقة)', advance: 'مقدم (لدورة جاية)' };
@@ -3988,7 +4057,7 @@ function splitSumTxt(tot, amt) { const left = E.round2(amt - tot); return `ال�
 const DEFINE_F = {
   nec: { title: 'الضروري والكمالي', key: 'defaultNecessityType', opts: [['essential', 'ضروري'], ['discretionary', 'كمالي']] },
   save: { title: 'فرص التوفير', key: 'savingsEligible', opts: [[true, 'يدخل'], [false, 'ما يدخل']] },
-  commit: { title: 'الالتزامات الدائمة', key: 'isCommitment', opts: [[true, 'التزام دائم'], [false, 'مو التزام']] },
+  commit: { title: 'الأقساط والفواتير الثابتة', key: 'isCommitment', opts: [[true, 'التزام دائم'], [false, 'مو التزام']] },
 };
 function sheetDefine(field, per) {
   const st = store(), D = DEFINE_F[field], u = E.undefinedSpend(st, per, field);
@@ -4004,7 +4073,7 @@ function sheetRecurring(id) {
   const st = store(), r = st.get('recurring', id); if (!r) return;
   openSheet(`<h3>${esc(E.subjectName(st, r))}<span class="sp"></span><button class="close" data-action="closeSheet">×</button></h3><div class="small muted">${recLine(r)}</div>
     <div class="grid2"><div><label class="f">التكرار</label><select id="rc_cad">${['weekly', 'monthly', 'yearly'].map(c => `<option value="${c}" ${r.cadence === c ? 'selected' : ''}>${CAD_L[c]}</option>`).join('')}</select></div><div><label class="f">المبلغ المعتاد</label><input type="text" inputmode="decimal" id="rc_amt" value="${r.expectedAmount}"></div></div>
-    <label class="f"><input type="checkbox" id="rc_com" data-was="${E.recIsFlagged(st, r) ? '1' : '0'}" ${E.recIsFlagged(st, r) ? 'checked' : ''}> التزام دائم (ينحفظ على ${r.subjectType === 'merchant' ? 'المحل' : 'المستفيد'} نفسه، ويدخل «الالتزامات الدائمة» والقادمة في التوقع)</label>
+    <label class="f"><input type="checkbox" id="rc_com" data-was="${E.recIsFlagged(st, r) ? '1' : '0'}" ${E.recIsFlagged(st, r) ? 'checked' : ''}> التزام دائم (ينحفظ على ${r.subjectType === 'merchant' ? 'المحل' : 'المستفيد'} نفسه، ويدخل «الأقساط والفواتير الثابتة» والقادمة في التوقع)</label>
     <label class="f"><input type="checkbox" id="rc_res" ${r.reserve ? 'checked' : ''}> احجز له (ينخصم من السيولة بقيمة دفعته القادمة)</label>
     <div class="btns" style="margin-top:12px"><button class="btn p" data-action="recSave" data-id="${r.id}">${r.status === 'confirmed' ? 'حفظ' : 'أكّد'}</button><button class="btn" ${drillAttr(r.evidenceTxIds, 'عمليات ' + E.subjectName(st, r))}>العمليات</button>${r.status === 'confirmed' ? `<button class="btn r" data-action="recDismiss" data-id="${r.id}">مو متكرر</button>` : ''}</div>`);
 }
@@ -4217,7 +4286,7 @@ function methods150() {
   <p>سقف الأغراض = الأصل إذا الرسوم مفصولة ومعروفة، وإلا الإجمالي؛ وللسحب صافي السحب بعد المعاد، والغرض المربوط بجزء ما يتجاوز قيمة الجزء. «غير مفصّل» = السقف − مجموع الأغراض، ينحسب وقت العرض وما ينحفظ.</p>
   <p><b>أرقام الصرف ما تتغير بالأغراض</b>: تبقى على تصنيف الفاتورة. <b>تحليل المنتجات</b> لكل تصنيف = الأغراض المصنفة فيه + «غير مفصّل» من فواتير التصنيف (من كل عملية تقبل أغراض: شراء، مصروف نقدي، سحب، تحويل لشخص، خارج غير معروف). فالمجموع الكلي = صرف هذي العمليات ما عدا الرسوم المفصولة (الرسوم مو جزء من الفاتورة، وتبقى في «رسوم» في الصرف)، والتوزيع على التصنيفات <b>ممكن يختلف</b> عن «صرفياتك» لأن الغرض ينحسب على تصنيفه هو (مثلًا منظفات من فاتورة بقالة تطلع تحت «منزل» في المنتجات، وتبقى «بقالة» في الصرف). السحب المقسّم: غير مفصّل كل جزء على تصنيف الجزء. نفس القاعدة في المقارنات والسنوي والمدن (مسار المنتجات).</p>
   <p><b>الاسترداد والأغراض</b>: تحدد المبلغ لكل غرض رجعته فينقص هو بس؛ اللي ما تحدده ينوزع «توزيع تقديري» بالنسبة على الباقي من الفاتورة (الأغراض وغير المفصّل)؛ الاسترداد الكامل يلغي كل الأغراض. إذا صارت الأغراض أكبر من سقف العملية (مثل لما يفصل الكشف الرسوم بعدين) تتقلص بالنسبة في التحليل.</p>
-  <h3 id="m-prices">المتاجر والمنتجات (1.8.5، 1.8.6)</h3><p>صفحة في «المزيد» تحت «تحليلك» تقارن أسعار المنتجات بين المحلات. الأسعار من ثلاث مصادر: <b>(1) مشترياتك</b>: الأغراض اللي تسجلها داخل الفواتير، من كل العمليات الموجودة حتى اللي ما تنحسب في الصرف أو على بطاقة شخص ثاني، بشرط إن العملية لها محل. السحب النقدي ما يدخل (محله الصراف مو المكان اللي اشتريت منه)، والمحذوفة ما تدخل. <b>(2) «+ سعر منتج» (1.8.6)</b>: سعر تسجله بدون شراء. <b>(3) أسعار جتك من شخص ثاني</b> بملف (1.8.6). الصفحة للعرض بس: ما تغيّر أي رقم من صرفك ولا حساباتك.</p><ul>
+  <h3 id="m-prices">المتاجر والمنتجات (1.8.5، 1.8.6)</h3><p>صفحة في «أنا» تحت «تحليلك» تقارن أسعار المنتجات بين المحلات. الأسعار من ثلاث مصادر: <b>(1) مشترياتك</b>: الأغراض اللي تسجلها داخل الفواتير، من كل العمليات الموجودة حتى اللي ما تنحسب في الصرف أو على بطاقة شخص ثاني، بشرط إن العملية لها محل. السحب النقدي ما يدخل (محله الصراف مو المكان اللي اشتريت منه)، والمحذوفة ما تدخل. <b>(2) «+ سعر منتج» (1.8.6)</b>: سعر تسجله بدون شراء. <b>(3) أسعار جتك من شخص ثاني</b> بملف (1.8.6). الصفحة للعرض بس: ما تغيّر أي رقم من صرفك ولا حساباتك.</p><ul>
   <li><b>نفس المنتج</b> = نفس الاسم، بنفس مطابقة أسماء المنتجات من 1.5.0: يتجاهل المسافات والتشكيل والنقاط والفواصل والشرطات، والحروف الكبيرة والصغيرة سوا، أ/ا/إ/آ سوا، ة/ه سوا، ى/ي سوا (فـ«زيت عافية» و«زيت عافيه» واحد). <b>(1.8.8)</b> النقطة اللي بين رقمين ما تنشال: «1.5 لتر» و«15 لتر» صاروا منتجين (قبل كانوا واحد). والأرقام العربية مثل الإنجليزية: «حليب ٢ لتر» و«حليب 2 لتر» نفس المنتج. مع التحديث تنعاد حسبة مفاتيح الأسماء بصمت، وما ينحذف شي ولا ينتقل غرض، والمنتجين اللي اندمجوا قبل بسببها يبقون مدموجين (اسم الغرض أو السعر المختلف ينحفظ اسم ثاني للمنتج) وتفصلهم بـ«افصله». الاسم المختلف (مثل «زيت عافية» و«زيت عافية 1.5 لتر») منتج ثاني لين تدمجهم من صفحة المنتج: «دمجه مع منتج ثاني». بعد الدمج أي غرض تكتبه بالاسم الثاني يروح للمنتج نفسه، والأغراض وأسماءها في فواتيرها ما تتغير. تتراجع عن الدمج بـ«تراجع» (قبل ما تسكّر التطبيق)، أو بعدين بـ«افصله» جنب الاسم الثاني في صفحة المنتج: الأغراض اللي بهالاسم ترجع منتج لحالها. البحث في تبويب المنتجات يشمل الأسماء الثانية.</li>
   <li><b>السعر</b> = سعر الحبة = اللي دفعته للغرض ÷ الكمية (حبتين بـ 50 = 25 للحبة)، ولو ما فيه مجموع فسعر الحبة المكتوب. الخصم ينحسب عادي ويطلع جنبه «بخصم». والموزون («الاسم (بالكيلو)»، 1.8.8): الكمية = الوزن، فالسعر = سعر الكيلو.</li>
   <li><b>الحجم وسعر الوحدة (1.8.8)</b>: الحجم رقم ووحدة (غرام، كيلو، مل، لتر، حبة)، اختياري في «+ سعر منتج» وفي الغرض («⋯») وفي فاتورة الشراء، وينكتب آخر اسم المنتج بطريقة وحدة («حليب المراعي 2 لتر»، حتى لو كان مكتوب في الاسم «٢ لتر» أو «2000 مل»)، وكل حجم منتج لحاله. الغرام من 1000 وفوق يصير كيلو والكيلو تحت 1 يصير غرام (ونفسها المل واللتر)، عشان نفس الحجم ينكتب بطريقة وحدة. المنتج اللي له حجم يطلع معه سعر الوحدة الكاملة = سعره ÷ حجمه (2 لتر بـ 11 = 5.50 للتر، 500 غرام بـ 6 = 12 للكيلو، 30 حبة بـ 18.75 = 0.63 للحبة داخل العبوة). <b>حجم ثاني أوفر</b>: لو نفس المنتج (نفس الاسم بدون الحجم) بحجم ثاني، والوحدة نفسها (كيلو أو لتر أو حبة)، سعر وحدته أرخص، يطلع تنبيه في قائمة المنتجات وفي صفحة المنتج. يمشي مع اختيارك فوق (آخر سعر أو أرخص سعر صار) ومع الفلاتر، والموزون يتقارن مع العبوات بالكيلو. التنبيه للعرض بس.</li>
@@ -4250,7 +4319,7 @@ function methods150() {
   <p>«عرض المجموعات المخفية (N)» يطلع في كل مكان تختار فيه مجموعة (العملية، الغرض، الفترات، الفلاتر) لو عندك مخفية أو منتهية، ويعرضها بعلامتها. اختيار مخفية لعملية: تنضاف وتبقى المجموعة مخفية. اختيار منتهية: «أضف العملية وخلّها منتهية»، «أضف وأعد تفعيلها»، أو «إلغاء». صفحة «المجموعات» قسمين: «النشطة» فوق و«غير النشطة» تحت.</p>
   <p><b>المجموعات الفرعية</b> (داخل أي مجموعة، مثل كل سفرة لحالها): نوعين. <b>بالتاريخ والوقت</b> (من يوم وساعة إلى يوم وساعة): تلمّ عمليات المجموعة اللي وقتها داخلها، حتى اللي تنضاف للمجموعة بعدين؛ هي ترتّب عمليات المجموعة بس وما تضيف عمليات من برا. العملية اللي ما لها وقت (مثل مصروف أدخلته بيدك، أو سطر كشف ما فيه وقت) ما تدخل تلقائيًا. <b>بيدك</b>: «تحديد» في قائمة عمليات المجموعة ثم «مجموعة فرعية» (جديدة أو موجودة). العملية في مجموعة فرعية وحدة: الوقت المتداخل مع مجموعة فرعية ثانية ينرفض («الوقت متداخل مع …»)، واختيارك اليدوي يغلب التاريخ («حسب وقتها» يشيل اختيارك اليدوي، و«بدون مجموعة فرعية» يطلعها). الاسم اختياري، والافتراضي «اسم المجموعة + رقم» بترتيب الإضافة، والرقم ما يتغير ولا ينعاد استخدامه بعد الحذف. حذف مجموعة فرعية ما يحذف عمليات.</p>
   <p><b>الأرقام</b>: مجموع المجموعة الفرعية = نصيب عملياتها في المجموعة (نفس حساب مجموع المجموعة). <b>المتوسط</b> = مجموع المجموعات الفرعية المحسوبة ÷ عددها. ما يدخل في المتوسط: اللي بالتاريخ وما خلص وقتها، والفاضية، والعمليات اللي ما لها مجموعة فرعية؛ واليدوية تدخل دايمًا إذا مو فاضية. تنبيه «N عمليات ما لها مجموعة فرعية» يطلع داخل صفحة المجموعة بس، ولو فيها مجموعة فرعية وحدة على الأقل.</p>
-  <h3 id="m-commit">الالتزامات الدائمة والمتكررة</h3><p>أربع مفاهيم مستقلة: التكرار، الضرورة، الالتزام، فرص التوفير، وكلها تبدأ «غير محدد» (1.7.0). السلسلة: التصنيف ← الفرعي ← التاجر أو المستفيد (نفس المستوى) ← العملية، والأدق يغلب. <b>«الالتزامات الدائمة»</b> = شراء أو تحويل لشخص أو مصروف نقدي معلّم «التزام دائم» (مع رسومه)، بدون شرط التكرار. <b>(1.7.1) لكل جهة (محل أو مستفيد) خطة</b>:</p><ul>
+  <h3 id="m-commit">الأقساط والفواتير الثابتة والمتكررة</h3><p>أربع مفاهيم مستقلة: التكرار، الضرورة، الالتزام، فرص التوفير، وكلها تبدأ «غير محدد» (1.7.0). السلسلة: التصنيف ← الفرعي ← التاجر أو المستفيد (نفس المستوى) ← العملية، والأدق يغلب. <b>«الأقساط والفواتير الثابتة»</b> = شراء أو تحويل لشخص أو مصروف نقدي معلّم «التزام دائم» (مع رسومه)، بدون شرط التكرار. <b>(1.7.1) لكل جهة (محل أو مستفيد) خطة</b>:</p><ul>
   <li><b>سؤال الاعتماد</b>: أول ما تصير الجهة التزام، يقترح آخر فاتورة ويسألك «نعتمد هالمبلغ كقيمة معتمدة لهذا الالتزام؟»: «نعم اعتمده»، «مبلغ ثاني» تكتبه، أو «قيمته متغيرة». <b>لين تجاوب ما تنحسب التزام</b> (لا في مجموع الالتزامات ولا في القادمة ولا تنبيه سعر)، ومبالغها مع «غير محدد» في صفحة الالتزامات. إذا آخر 3 دفعات لها متساوية بالضبط تنعتمد بدون سؤال (وتقدر تعدّل المبلغ بيدك). «مبلغ ثاني»: إذا المبلغ اللي كتبته يختلف عن آخر فاتورة بأكثر من الحد، يطلع لك تنبيه «تغيّر السعر» ويسألك وش كانت هالفاتورة (ما نفترض). مع التحديث: كل التزامات 1.7.0 تنسأل من جديد بآخر فاتورة (إلا اللي آخر 3 دفعات لها متساوية: تنعتمد بدون سؤال). واللي تنتظر تنحسب في التوقع صرف عادي لين تجاوب. دمج محلين ينقل الخطة المعتمدة وقراراتك للمحل الباقي.</li>
   <li><b>مبلغ الدفعة</b> = اللي اندفع كامل: المبلغ مع رسومه.</li>
   <li><b>نظام الدفعات</b>: شهري (الافتراضي: دفعة كل دورة) أو متغير (أكثر من دفعة في الدورة عادي). <b>القيمة</b>: ثابت أو متغير.</li>
@@ -4261,7 +4330,7 @@ function methods150() {
   <li><b>أكثر من دفعة في نفس الدورة</b> (نظام شهري): علامة تنبيه على الالتزام كل مرة (الدورة الحالية واللي قبلها)، وتختار: «دفعاته متغيرة» (يتغير نظامه)، «تعثر من شهر سابق» (أول دفعة تنحسب للدورة اللي قبل)، «دفعة مقدمة للشهر الجاي» (آخر دفعة تنحسب للدورة الجاية)، أو «استثناء لهالشهر بس». وتقدر تعدّل تقسيم الدفعة بعدها. الدفعة اللي علّمتها «تعثر» أو «مقدم» ما تنعد (جاوبت عنها). والاستثناء محفوظ بالدفعات نفسها: لو جات دفعة زيادة في نفس الدورة يرجع ينبهك.</li>
   <li><b>القيمة «ثابت» بعد «متغير»</b>: يرجع المبلغ المعتمد السابق (وإلا آخر فاتورة) وتعدله من خانته. والأرقام اللي تكتبها: «410,5» تنقرأ 410.5 (الفاصلة اللي بعدها رقم أو رقمين عشرية، واللي بعدها 3 أرقام آلاف).</li>
   <li>المتكرر المؤكد لنفس الجهة يمشي على نفس المبلغ في التوقع والحجز (المعتمد، أو متوسط الدفعات إذا القيمة متغيرة).</li></ul><p><b>(1.8.1) المتبقي المتوقع للدورة</b> (في صفحة الالتزامات وصفحة التوقع): لكل التزام معتمد = المتوقع للدورة − المدفوع المنسوب للدورة، وما ينزل تحت صفر. المتوقع للدورة: القيمة المعتمدة (ثابت)، أو متوسط آخر 3 دورات كاملة (دفعات متغيرة)، أو (شهري + قيمة متغيرة) متوسط آخر 3 دفعات <b>قبل هالدورة</b>: دفعات الدورة نفسها ما تدخل المتوسط عشان المتوقع ما يتحرك وأنت تدفع. والشهري اللي قيمته متغيرة (دفعة كل دورة) لو اندفعت فاتورته في الدورة دفعة وحدة، هي مبلغ الدورة الفعلي وما يبقى له شي حتى لو أقل من متوسطه؛ ولو اندفع على دفعتين أو أكثر: المتوقع ناقص المدفوع. المدفوع المنسوب من «سجل الالتزام»، يعني بعد تقسيم التعثر والمقدم. أمثلة: متوقع 1000 ودفعت 300 ثم 200 ← المتبقي 500؛ دفعت 1000 ← صفر؛ دفعت 1200 ← صفر. لو للجهة متكرر مؤكد أسبوعي: المتوقع = المبلغ × عدد مواعيده داخل الدورة؛ وسنوي: ينحسب في دورة موعده بس. والالتزام اللي ما له مبلغ دورة موثوق (دفعات متغيرة وما اكتملت له دورة، أو ما اندفع له شي في هالدورة ولا اللي قبلها، أو له نمط دفع مقترح سنوي أو أسبوعي ما اعتمدت جدوله) ينكتب عليه «توقعه غير مكتمل» وما ينضاف له رقم. والالتزام المعتمد اللي ما له جدول يعتبر شهري (الافتراضي).</p><p> <b>الاكتشاف الآلي</b> (مقترح فقط): نفس التاجر أو المستفيد ونفس الحساب؛ شهري = فاصل 26–35 يوم و3 عمليات على الأقل، أسبوعي = 6–8 أيام و4 عمليات، سنوي = 350–380 يوم وعمليتين؛ كل مبلغ بين 60% و140% من الوسيط؛ وآخر عملية حديثة (شهري 45 يوم، أسبوعي 11، سنوي 400). المبلغ المعتاد = وسيط آخر 3. المرفوض ما يرجع يقترح. بعد تأكيده: عملياته القريبة المبلغ (70%–130% من المعتاد) تصير متكررة (للتكرار والتوقع)، و«نعم، التزام دائم» (1.7.0) تحفظ «التزام دائم» على المحل أو المستفيد نفسه فتشمل كل عملياته. القادم: من آخر عملية + التكرار، والمتأخر لين 7 أيام يبقى مستحق. <b>(1.8.1)</b> لو المحل أو المستفيد التزام معتمد عندك (أو له متكرر مؤكد)، ما يطلع السؤال العام «يبدو أنه متكرر»: يسألك عن الجدول بس «اكتشفنا نمط دفع لهذا الالتزام، هل تريد اعتماد الجدول؟» (وما يغيّر كونه التزام ولا مبلغه المعتمد).</p>
-  <h3 id="m-forecast">معدل الإنفاق المتغير والتوقع</h3><p>الإنفاق المتغير = الإنفاق الحقيقي ناقص «الالتزامات الدائمة» واستثناءاتك (تبدأ فاضية). السحب والخارج غير المعروف يبقون صرف. المعدلات: الدورة الحالية (المتغير ÷ الأيام اللي مضت)، آخر 7 أيام داخل الدورة، والأيام المنقضية (كل الصرف ÷ الأيام). <b>معدل التوقع</b>: 7 أيام أو أكثر = معدل الدورة الحالية؛ أقل = وسيط معدل آخر 3 دورات مكتملة (الدورة المكتملة = انتهت وبياناتك تغطيها من أولها)؛ ما فيه 3 = الدورة الحالية بثقة منخفضة، وفي الرئيسية يطلع الرقم بـ«≈» وعلامة «تقديري» (1.9.0). ما تنخلط أيام دورتين. <b>التوقع</b> = صرف حتى اليوم + <b>المتبقي المتوقع للالتزامات في الدورة</b> + المعدل × الأيام الباقية (بدون اليوم). <b>(1.8.1)</b> المتبقي المتوقع لكل التزام = المتوقع للدورة − المدفوع المنسوب لها (شوف «الالتزامات الدائمة»): ما عاد ينضاف مبلغ الالتزام كامل لمجرد إن له موعد قادم، فالتزام 1000 دفعت منه 500 ينضاف له 500 بس. صفحة التوقع تعرض لكل التزام: المتوقع للدورة، المدفوع، والمتبقي المتوقع، وتكتب «توقعه غير مكتمل» للالتزام اللي ما له مبلغ دورة موثوق بدل ما تخترع له رقم. توقع فرص التوفير يمشي على نفس المتبقي. «المواعيد القادمة» وتنبيه «التزام خلال 3 أيام» وتنبيه السيولة باقية على المواعيد مثل قبل. الفائض المتوقع = دخل الدورة − التوقع. كل رقم مستقبلي عليه «توقع».</p>
+  <h3 id="m-forecast">معدل صرفك اليومي والتوقع</h3><p>صرفك اليومي = الإنفاق الحقيقي ناقص «الأقساط والفواتير الثابتة» واستثناءاتك (تبدأ فاضية). السحب والخارج غير المعروف يبقون صرف. المعدلات: الدورة الحالية (المتغير ÷ الأيام اللي مضت)، آخر 7 أيام داخل الدورة، والأيام المنقضية (كل الصرف ÷ الأيام). <b>معدل التوقع</b>: 7 أيام أو أكثر = معدل الدورة الحالية؛ أقل = وسيط معدل آخر 3 دورات مكتملة (الدورة المكتملة = انتهت وبياناتك تغطيها من أولها)؛ ما فيه 3 = الدورة الحالية بثقة منخفضة، وفي الرئيسية يطلع الرقم بـ«≈» وعلامة «تقديري» (1.9.0). ما تنخلط أيام دورتين. <b>التوقع</b> = صرف حتى اليوم + <b>المتبقي المتوقع للالتزامات في الدورة</b> + المعدل × الأيام الباقية (بدون اليوم). <b>(1.8.1)</b> المتبقي المتوقع لكل التزام = المتوقع للدورة − المدفوع المنسوب لها (شوف «الأقساط والفواتير الثابتة»): ما عاد ينضاف مبلغ الالتزام كامل لمجرد إن له موعد قادم، فالتزام 1000 دفعت منه 500 ينضاف له 500 بس. صفحة التوقع تعرض لكل التزام: المتوقع للدورة، المدفوع، والمتبقي المتوقع، وتكتب «توقعه غير مكتمل» للالتزام اللي ما له مبلغ دورة موثوق بدل ما تخترع له رقم. توقع فرص التوفير يمشي على نفس المتبقي. «المواعيد القادمة» وتنبيه «التزام خلال 3 أيام» وتنبيه السيولة باقية على المواعيد مثل قبل. الفائض المتوقع = دخل الدورة − التوقع. كل رقم مستقبلي عليه «توقع».</p>
   <h3 id="m-liq">الأرصدة والسيولة</h3><p>كل رصيد معروف ينحفظ في سجل (الرصيد، وقته، مصدره) وما ينمسح؛ حذف كشف يعلّم رصيده ملغى. رصيد رسالة الحساب الجاري يُستخدم إذا: الحساب معروف (مو مؤقت)، الرسالة انقرأت كاملة وما لها مراجعة، فيها كلمة «الرصيد»، لها وقت (من الرسالة أو وقت وصولها للاختصار)، وأحدث من رصيد الكشف. رسائل البطاقة الائتمانية ما يُؤخذ منها رصيد (المتاح مو سيولة). <b>السيولة القابلة للصرف</b> = الحسابات القابلة للصرف (الجاري والمحفظة تلقائيًا) + النقد − مستحق البطاقات − الأموال المحجوزة. رصيد الحساب = آخر سجل + العمليات بعده؛ مستحق البطاقة = آخر كشف + المشتريات بعده − السداد والاستردادات بعده. الادخار ما يدخل، والحساب غير المحدد يظهر «سيولة غير محددة»، والرصيد الدائن في البطاقة منفصل. السحب المستبعد ما يزيد النقد.</p>
   <h3 id="m-savings">فرص التوفير</h3><p>تدخل الأجزاء الكمالية والمؤهلة للتوفير بس، والتبرعات أبدًا. (1.7.0) الكمالي اللي ما حددت يدخل أو لا يطلع «X ريال غير محدد» مع «حدّدها». لكل تصنيف: الفعلي (أو التوقع لنهاية الدورة الحالية) − الطبيعي؛ الموجب فرصة، والسالب صفر وما يعوّض غيره. الطبيعي: 3 دورات مكتملة أو أكثر = وسيط آخر 3؛ دورتان = تقدير أولي بتحذير؛ دورة = مقارنة بس. سيناريوهات 10% و20% و30% منفصلة.</p>
   <h3 id="m-nec">الضروري والكمالي، السنوي، المقارنات</h3><p>الضرورة لكل جزء من الإنفاق بالسلسلة (أجزاء السحب بضرورة تصنيفها، والرسوم من 1.7.0 بضرورة عمليتها)، واللي ما له ضرورة «غير محدد» ما نخمّنه، ويطلع «X ريال غير محدد» مع «حدّدها»: قائمة التصنيفات اللي صرفها غير محدد في الفترة، وجنب كل وحدة أزرار سريعة (تنحفظ على التصنيف). السنوي من يناير لديسمبر. المقارنات: فترتين (الفرق والنسبة والمتوسط اليومي = الإجمالي ÷ أيام الفترة، وللفترة المفتوحة الأيام اللي مضت)، مدينتين (المجموع، العدد، متوسط العملية)، وعبر الفترات (أسبوع، شهر، دورة، والمتوسط من المكتملة). المسار مالي أو منتجات، ما ينخلطون؛ مسار المنتجات = الأغراض + غير المفصّل (نفس قاعدة تحليل المنتجات).</p>
@@ -5568,7 +5637,7 @@ function sheetFormatScope(id, fx) {
 function sheetNotice171(n) {
   openSheet(`<h3>تحديث 1.7.1<span class="sp"></span><button class="close" data-action="closeSheet">×</button></h3>
     ${n.shapes ? `<div class="rv"><b>الصيغ الثابتة للرسائل</b><div class="small" style="margin-top:4px">التطبيق ما عاد يخمّن قراءة الرسائل. جمعت رسائلك السابقة في <b>${n.shapes === 1 ? 'شكل واحد' : n.shapes === 2 ? 'شكلين' : n.shapes + ' أشكال'}</b> تنتظر اعتمادك (كل شكل مع مثال وقراءته). لين تعتمد الشكل، رسائله الجديدة تنتظر في «المراجعة».</div><div class="btns" style="margin-top:8px"><button class="btn p" data-action="noticeGo" data-view="formats">افتح الصيغ</button></div></div>` : `<div class="rv"><b>الصيغ الثابتة للرسائل</b><div class="small" style="margin-top:4px">التطبيق ما عاد يخمّن قراءة الرسائل: أي رسالة شكلها جديد تنتظرك في «المراجعة» تعرّف صيغتها مرة وحدة.</div></div>`}
-    ${n.asked ? `<div class="rv"><b>الالتزامات الدائمة</b><div class="small" style="margin-top:4px"><b>${n.asked === 1 ? 'التزام واحد ينتظر اعتماد مبلغه' : n.asked === 2 ? 'التزامين ينتظرون اعتماد مبالغهم' : n.asked + ' التزامات تنتظر اعتماد مبالغها'}</b> (يقترح آخر فاتورة). لين تجاوب ما تنحسب التزام، ومبالغها مع «غير محدد» (وفي التوقع تنحسب صرف عادي).${n.auto ? ` و${n.auto === 1 ? 'واحد انعتمد' : n.auto + ' انعتمدت'} تلقائي لأن آخر 3 دفعات متساوية.` : ''}</div><div class="btns" style="margin-top:8px"><button class="btn p" data-action="noticeGo" data-view="commitments">افتح الالتزامات</button></div></div>` : ''}
+    ${n.asked ? `<div class="rv"><b>الأقساط والفواتير الثابتة</b><div class="small" style="margin-top:4px"><b>${n.asked === 1 ? 'التزام واحد ينتظر اعتماد مبلغه' : n.asked === 2 ? 'التزامين ينتظرون اعتماد مبالغهم' : n.asked + ' التزامات تنتظر اعتماد مبالغها'}</b> (يقترح آخر فاتورة). لين تجاوب ما تنحسب التزام، ومبالغها مع «غير محدد» (وفي التوقع تنحسب صرف عادي).${n.auto ? ` و${n.auto === 1 ? 'واحد انعتمد' : n.auto + ' انعتمدت'} تلقائي لأن آخر 3 دفعات متساوية.` : ''}</div><div class="btns" style="margin-top:8px"><button class="btn p" data-action="noticeGo" data-view="commitments">افتح الالتزامات</button></div></div>` : ''}
     ${n.groups ? `<p class="small muted">و${cnt(n.groups, 'op')} (تحويل بين حساباتك أو سداد بطاقة) طلعت من مجموعة فترتها.</p>` : ''}`);
 }
 Object.assign(TITLES, { formats: 'الصيغ', teachsms: 'تعريف صيغة رسالة' });
@@ -5871,10 +5940,10 @@ document.addEventListener('contextmenu', (ev) => {
   ev.preventDefault(); S.sel = new Set([row.dataset.id]); render();
 });
 
-/* ---------- الالتزامات الدائمة: الإعدادات ---------- */
+/* ---------- الأقساط والفواتير الثابتة: الإعدادات ---------- */
 function commitSettingsCard() {
   const c = E.commitCfg(store());
-  return `<div class="card"><h2>الالتزامات الدائمة</h2><p class="small muted">متى يطلع تنبيه «تغيّر السعر» (لكل الالتزامات، وتقدر تخصص التزام لحاله من صفحته)، وكم دفعة أو دورة يدخل في المتوسط.</p>
+  return `<div class="card"><h2>الأقساط والفواتير الثابتة</h2><p class="small muted">متى يطلع تنبيه «تغيّر السعر» (لكل الالتزامات، وتقدر تخصص التزام لحاله من صفحته)، وكم دفعة أو دورة يدخل في المتوسط.</p>
     <div class="grid3c"><div><label class="f">حد التنبيه</label><select id="cc_mode"><option value="pct" ${c.alertMode === 'pct' ? 'selected' : ''}>بالنسبة (%)</option><option value="sar" ${c.alertMode === 'sar' ? 'selected' : ''}>بالريال</option></select></div>
     <div><label class="f">قيمة الحد</label><input type="text" inputmode="decimal" id="cc_val" value="${c.alertValue}"></div>
     <div><label class="f">المتوسط يُحسب من آخر</label><input type="number" id="cc_n" min="1" max="24" value="${c.n}"></div></div>
@@ -5903,7 +5972,7 @@ Object.assign(A, {
   // الرسوم
   nameAccept: async (el) => { const st = store(), t = st.get('transactions', el.dataset.id), c = t && E.nameSuggestion(st, t); if (!c) return; applyCat(st, t, c, null); await persist('تصنيف مقترح'); render(); afterTx(t.id); catToast('تصنفت «' + E.catName(st, c) + '»'); },
   feeAccept: async (el) => { const st = store(), t = st.get('transactions', el.dataset.id), c = t && E.feeSuggestion(st, t); if (!c) return; E.setCategory(st, t.id, c, null, 'this'); await persist('تصنيف رسوم'); render(); afterTx(t.id); toast('تصنفت «' + E.catName(st, c) + '»'); },
-  // الالتزامات الدائمة
+  // الأقساط والفواتير الثابتة
   commitOpen: (el) => { S.cmSplit = null; sheetCommit(el.dataset.k); },
   commitPendGo: () => { closeSheet(null); go('commitments'); },
   // سؤال الاعتماد: «نعم اعتمده» / «مبلغ ثاني» / «قيمته متغيرة»
@@ -5986,7 +6055,7 @@ Object.assign(A, {
 });
 
 /* ================= 1.8.0 =================
-   ترتيب «المزيد» · الأسئلة الشائعة · تجاهل الموقع للمحل · إخفاء وإنهاء المجموعات · المجموعات الفرعية ·
+   ترتيب «أنا» · الأسئلة الشائعة · تجاهل الموقع للمحل · إخفاء وإنهاء المجموعات · المجموعات الفرعية ·
    الرسائل السابقة عند تعديل صيغة · مبالغ غير محسوبة في الصرفيات · الدمج بدون «مرجع كامل» */
 const CSS180 = `
 .covn{text-align:center;margin:-8px 0 12px;font-size:12.5px}
@@ -6304,7 +6373,7 @@ function vOutside() {
   return h;
 }
 
-Object.assign(TITLES, { mdiff: 'اختلاف بين مصدرين', fmtpast: 'الرسائل السابقة', outside: 'مبالغ غير محسوبة', faq: 'الأسئلة الشائعة' });
+Object.assign(TITLES, { mdiff: 'اختلاف بين مصدرين', fmtpast: 'الرسائل السابقة', outside: 'مبالغ غير محسوبة', faq: 'المساعدة' });
 Object.assign(NAV_OF, { mdiff: 'reviewc', fmtpast: 'formats', outside: 'more', faq: 'more' });
 Object.assign(V150, { mdiff: vMdiff, fmtpast: vFmtPast, outside: vOutside });
 
@@ -6529,7 +6598,7 @@ const FAQ_TOPICS = [
 const FAQ = [
   /* ===== البداية ===== */
   { id: 'start-how', t: 'start', q: 'كيف أبدأ أستخدم التطبيق؟', k: 'بداية ابدا اول مرة جديد استخدام شرح طريقة الاستخدام',
-    s: ['افتح «المزيد» ← «استيراد وتصدير الملفات».', 'في «رفع كشف البنك» اختر ملف كشف الحساب من البنك (Excel أو CSV).', 'تطلع لك «مراجعة الاستيراد»: شيّك عليها واضغط «اعتماد الاستيراد».', 'بعدها صنّف محلاتك من «المزيد» ← «المحلات»: تصنّف المحل مرة ويمشي على كل عملياته.', 'اختياري: اربط رسائل البنك عشان تجيك العمليات أول بأول (شوف سؤال «كيف توصل رسائل البنك للتطبيق تلقائيًا؟»).'],
+    s: ['افتح «أنا» ← «استيراد وتصدير الملفات».', 'في «رفع كشف البنك» اختر ملف كشف الحساب من البنك (Excel أو CSV).', 'تطلع لك «مراجعة الاستيراد»: شيّك عليها واضغط «اعتماد الاستيراد».', 'بعدها صنّف محلاتك من «أنا» ← «المحلات»: تصنّف المحل مرة ويمشي على كل عملياته.', 'اختياري: اربط رسائل البنك عشان تجيك العمليات أول بأول (شوف سؤال «كيف توصل رسائل البنك للتطبيق تلقائيًا؟»).'],
     go: 'backup', goL: 'افتح «استيراد وتصدير الملفات»' },
   { id: 'start-pages', t: 'start', q: 'وش الفرق بين «الرئيسية» و«صرفياتك» و«العمليات» و«الحسابات»؟', k: 'صفحات الشريط السفلي تبويب قائمة وين القى',
     s: ['<b>الرئيسية</b>: صرفك في الدورة الحالية، الالتزامات، صرفك الأسبوعي، وآخر العمليات.', '<b>صرفياتك</b>: رسم الصرف (أسبوعي، الدورة، سنوي) و«وين راحت الدراهم؟» حسب التصنيف أو البطاقة.', '<b>العمليات</b>: كل عملياتك مع البحث والفلاتر والتعديل.', '<b>الحسابات</b>: حساباتك وبطاقاتك وأرصدتها.', '<b>المزيد</b>: باقي الصفحات، مرتبة تحت خمس عناوين.'] },
@@ -6540,19 +6609,23 @@ const FAQ = [
     p: 'إيه. كل شي (الكشوف، العمليات، الأرقام) يشتغل على جهازك بدون إنترنت.',
     n: 'الإنترنت تحتاجه لشيئين بس: جلب رسائل البنك من الصندوق، وتنزيل تحديث التطبيق.' },
   { id: 'start-update', t: 'start', q: 'كيف أحدّث التطبيق لآخر نسخة، ووين ألقى رقم الإصدار؟', k: 'تحديث نسخة اصدار جديد علق ما تحدث version update فحص التحديثات تحديث اجباري',
-    s: ['افتح «المزيد» ← «الإعدادات»: أول بطاقة «التحديثات» وفيها «نسختك».', 'اضغط «فحص التحديثات». لو فيه جديد ينزّله ويطلع زر «حدّث الحين».', 'لو علق التحديث اضغط «تحديث إجباري»: ينزّل ملفات التطبيق من جديد، وبياناتك ما تنلمس.', 'لو ما نفع الإجباري اضغط «إصلاح التحديث»: يلغي تسجيل عامل الخدمة ويسجّله من جديد، ويمسح ملفات التطبيق المحفوظة وينزّلها كلها من الموقع. بياناتك المالية ما تنلمس.'],
-    n: 'رقم الإصدار مكتوب بعد في آخر صفحة «المزيد». ولا تحذف التطبيق من الشاشة عشان تحدّثه: الحذف يمسح بياناتك.', go: 'settings', m: 'm-update' },
+    s: ['افتح «أنا» ← «الإعدادات»: أول بطاقة «التحديثات» وفيها «نسختك».', 'اضغط «فحص التحديثات». لو فيه جديد ينزّله ويطلع زر «حدّث الحين».', 'لو علق التحديث اضغط «تحديث إجباري»: ينزّل ملفات التطبيق من جديد، وبياناتك ما تنلمس.', 'لو ما نفع الإجباري اضغط «إصلاح التحديث»: يلغي تسجيل عامل الخدمة ويسجّله من جديد، ويمسح ملفات التطبيق المحفوظة وينزّلها كلها من الموقع. بياناتك المالية ما تنلمس.'],
+    n: 'رقم الإصدار مكتوب بعد في آخر صفحة «أنا». ولا تحذف التطبيق من الشاشة عشان تحدّثه: الحذف يمسح بياناتك.', go: 'settings', m: 'm-update' },
   { id: 'start-undo', t: 'start', q: 'سويت شي بالغلط، كيف أتراجع عنه؟', k: 'تراجع رجوع الغاء غلط خطا undo اعادة سجل التعديلات رجع',
     s: ['اضغط «تراجع» فوق (يطلع بعد أي تعديل).', 'يسألك «تتراجع عن: …؟» ووافق.', 'لو غيّرت رأيك يطلع جنبه «إعادة».'],
-    n: 'التراجع لآخر 30 خطوة، وينمسح لما تسكّر التطبيق. و«سجل التعديلات» (في «المزيد») يبقى فيه آخر 2000 تعديل.', go: 'audit', m: 'm-undo' },
-  { id: 'start-more', t: 'start', q: 'كيف مرتبة صفحة «المزيد»؟', k: 'المزيد ترتيب عناوين وين الصفحة ما القى مكان قائمة اقسام',
-    p: 'كل الصفحات تحت خمس عناوين، وكل وحدة بضغطة:',
-    s: ['<b>يحتاج منك</b>: المراجعة، التنبيهات.', '<b>تحليلك</b>: التحليل والتخطيط، الدخل، المتاجر والمنتجات، التقرير، حدود الصرف، مبالغ غير محسوبة في الصرفيات.', '<b>رسائل البنك</b>: الرسائل البنكية، الصيغ، البنوك، كلمات قراءة الرسائل.', '<b>تنظيم بياناتك</b>: المحلات، المستفيدون، التصنيفات، القواعد، الفترات.', '<b>التطبيق</b>: الإعدادات، استيراد وتصدير الملفات (النسخة الاحتياطية، رفع كشف البنك، سجل الاستيراد، فاتورة الشراء، مشاركة الأسعار، التصدير المختار)، سجل التعديلات، طريقة الحساب، الأسئلة الشائعة.'],
+    n: 'التراجع لآخر 30 خطوة، وينمسح لما تسكّر التطبيق. و«سجل التعديلات» (في «أنا») يبقى فيه آخر 2000 تعديل.', go: 'audit', m: 'm-undo' },
+  { id: 'start-more', t: 'start', q: 'كيف مرتبة صفحة «أنا»؟', k: 'المزيد انا ترتيب عناوين وين الصفحة ما القى مكان قائمة اقسام',
+    p: '(1.9.4) «أنا» مكان «أنا»: نفس الصفحات، تحت أربع مجموعات، وكل وحدة بضغطة:',
+    s: ['<b>تحليلك</b>: التحليل والتخطيط، الدخل، التقرير، المتاجر والمنتجات، مبالغ ما تنحسب في الصرف.', '<b>بياناتك</b>: المحلات، التصنيفات، المستفيدون، الرسائل البنكية، صيغ الرسائل، البنوك، كلمات قراءة الرسائل.', '<b>أدوات</b>: حدود الصرف، القواعد، الفترات، المجموعات.', '<b>التطبيق</b>: استيراد وتصدير الملفات، الإعدادات، المساعدة، طريقة الحساب، سجل التعديلات.', 'المراجعة والتنبيهات صارت في 🔔 أعلى الرئيسية («يحتاج منك»).'],
     go: 'more', m: 'm-more' },
+  { id: 'home-ring', t: 'start', q: 'وش تعني الحلقة في الرئيسية؟ ووين راح التوقع؟', k: 'الحلقة الرئيسية معدل مقارنة اقل اكثر التوقع الالتزامات الجرس يحتاج منك تراجع',
+    p: '(1.9.4) الرئيسية تجاوب سؤال واحد: «وين وصلت هالدورة؟»',
+    s: ['<b>الرقم في النص</b> = صرفك الحقيقي من بداية الدورة لين اليوم.', '<b>تحت الحلقة</b>: «أقل/أكثر من معدلك لنفس اليوم» = صرفك هالدورة مقارنة بمتوسط صرفك في نفس عدد الأيام من آخر 3 دورات مكتملة. اضغطه تشوف الأرقام. هذي مقارنة بس، مو ميزانية.', '<b>الحلقة</b> تمتلي على متوسط دورتك كاملة، وتصير صفراء إذا صرفك أكثر من معدلك لنفس اليوم. قبل أول دورة كاملة تمشي مع أيام الدورة.', '<b>التوقع والأقساط والحدود</b> انتقلت لـ«صرفياتك» (الدورة الحالية): «لو كملت بنفس المعدل».', '<b>🔔</b> = «يحتاج منك»: كل اللي ينتظر قرارك والتنبيهات بمكان واحد. <b>التراجع</b> في الرسالة الصغيرة اللي تطلع تحت بعد أي تعديل، وفي «سجل التعديلات».'],
+    go: 'home', m: 'm-home' },
 
   /* ===== إضافة العمليات والكشوف ===== */
   { id: 'add-statement', t: 'add', q: 'كيف أرفع كشف حساب أو كشف بطاقة؟', k: 'كشف استيراد رفع ملف اكسل excel csv بنك تحميل حساب بطاقة ائتمانية',
-    s: ['نزّل الكشف من تطبيق البنك بصيغة Excel أو CSV.', 'افتح «المزيد» ← «استيراد وتصدير الملفات»، وفي «رفع كشف البنك» اضغط «اختر ملف Excel أو CSV».', 'في «مراجعة الاستيراد» شوف العدد والملاحظات، ثم «اعتماد الاستيراد».'],
+    s: ['نزّل الكشف من تطبيق البنك بصيغة Excel أو CSV.', 'افتح «أنا» ← «استيراد وتصدير الملفات»، وفي «رفع كشف البنك» اضغط «اختر ملف Excel أو CSV».', 'في «مراجعة الاستيراد» شوف العدد والملاحظات، ثم «اعتماد الاستيراد».'],
     n: 'الملف ينقرأ على جهازك وما ينرسل لأي مكان. والعمليات اللي عندك من الرسائل تندمج مع الكشف وما تنحسب مرتين.', go: 'backup', goL: 'افتح «استيراد وتصدير الملفات»', m: 'm-dedupe' },
   { id: 'add-otherbank', t: 'add', q: 'بنكي مو الإنماء، كيف أرفع كشفه؟', k: 'بنك ثاني الراجحي الاهلي تعليم كشف جديد قالب اعمدة ما تعرف',
     p: 'أول مرة يطلع لك «ما تعرفت على هذا الكشف»، وتعلّمه مرة وحدة:',
@@ -6569,7 +6642,7 @@ const FAQ = [
     s: ['انسخ الرسالة (أو أكثر) من تطبيق الرسائل.', 'اضغط «+»، والصقها في «لصق رسائل البنك». الأضمن سطر فاضي بين كل رسالة.', 'اختر البنك لو تعرفه، ثم «اقرأ الرسائل».'],
     n: 'الرسالة اللي ما لها صيغة معتمدة تنتظرك في «المراجعة» تعرّف صيغتها.', go: 'add', goL: 'افتح «إضافة واستيراد»', m: 'm-sms' },
   { id: 'add-delimport', t: 'add', q: 'رفعت كشف بالغلط، كيف أحذفه؟', k: 'حذف كشف استيراد الغاء سجل الاستيراد ملف غلط',
-    s: ['افتح «المزيد» ← «استيراد وتصدير الملفات».', 'في «سجل الاستيراد» اضغط «عرض الكل».', 'اضغط «حذف» جنب الكشف.'],
+    s: ['افتح «أنا» ← «استيراد وتصدير الملفات».', 'في «سجل الاستيراد» اضغط «عرض الكل».', 'اضغط «حذف» جنب الكشف.'],
     n: 'ينحذف اللي جا من هذا الكشف بس. العملية اللي لها مصدر ثاني (رسالة مثلًا) تبقى.', go: 'imports' },
   { id: 'add-future', t: 'add', q: 'ليش ما يقبل تاريخ في المستقبل؟', k: 'تاريخ مستقبل بكرة قادم ما يقبل رفض',
     p: 'الإدخال اليدوي ما يقبل تاريخ بعد اليوم. وفي الكشف، السطر اللي تاريخه بعد اليوم يطلع في مراجعة الاستيراد «تاريخ في المستقبل» وما ينحفظ إلا إذا اخترت «التاريخ صحيح، احفظها».', m: 'm-future' },
@@ -6599,7 +6672,7 @@ const FAQ = [
     n: 'ولسداد واحد بس: افتحه واضغط «غيّر» في سطر «سداد بطاقة».', go: 'accounts', m: 'm-cardpay' },
   { id: 'tx-loan', t: 'txs', q: 'كيف أسجل سلفة عطيتها لشخص عشان ما تنحسب صرف؟', k: 'سلفة سلف دين قرض اقرضت عطيت شخص ترجع',
     s: ['افتح «العمليات».', 'اضغط مطوّل على التحويل (أو «تحديد» وحدده).', 'اضغط «النوع» واختر «سلفة».'],
-    n: 'السلفة ما تنحسب صرف، وتلقاها في «المزيد» ← «مبالغ غير محسوبة في الصرفيات».', go: 'txs', m: 'm-outside' },
+    n: 'السلفة ما تنحسب صرف، وتلقاها في «أنا» ← «مبالغ غير محسوبة في الصرفيات».', go: 'txs', m: 'm-outside' },
   { id: 'tx-refund', t: 'txs', q: 'رجّعت مشتريات، كيف أربط الاسترداد بالشراء؟', k: 'استرداد استرجاع رجعت مبلغ مرتجع refund ربط الشراء الاصلي',
     s: ['افتح عملية الاسترداد.', 'تحت «اربطه بالشراء الأصلي» اختر الشراء من القائمة.', 'لو ما هو مكتوب عليها «استرداد»: غيّر نوعها أول من «تعديل النوع والخصائص والتفاصيل».'],
     n: 'إذا ربطته ينخصم من دورة الشراء وتصنيفه. بدون ربط ينخصم من دورته هو.', m: 'm-refund' },
@@ -6626,71 +6699,71 @@ const FAQ = [
     s: ['افتح العملية.', 'اضغط زر التصنيف اللي فوق (مكتوب عليه «بدون تصنيف» أو التصنيف الحالي).', 'اختر التصنيف. لو ما له فرعي يتحفظ على طول، ولو له فرعيات اختر واحد أو «اختره بدون فرعي».'],
     n: 'لو العملية من محل أو مستفيد: التصنيف ينطبق عليها وعلى اللي بعدها منه. الرسالة تحت فيها «والسابقة بعد» لو تبي السابقة كمان، و«هذي بس» لو تبيه لهذي العملية بس، و«+ فرعي» لو التصنيف ما له فرعي وتبي تضيف.', m: 'm-cats' },
   { id: 'cat-shop', t: 'cats', q: 'كيف أصنّف محل مرة وحدة لكل عملياته؟', k: 'محل محلات تاجر تصنيف كل عملياته مرة وحدة تلقائي',
-    s: ['الأسرع (1.9.2): «العمليات» ← «يحتاج منك» ← «بدون تصنيف» ← «أسرع: صنّف حسب المحل».', 'اضغط اقتراح المحل (لو طلع) أو «صنّف» واختر التصنيف.', 'أو من «المزيد» ← «المحلات»: اضغط المحل، اختر «التصنيف» واضغط «حفظ».'],
+    s: ['الأسرع (1.9.2): «العمليات» ← «يحتاج منك» ← «بدون تصنيف» ← «أسرع: صنّف حسب المحل».', 'اضغط اقتراح المحل (لو طلع) أو «صنّف» واختر التصنيف.', 'أو من «أنا» ← «المحلات»: اضغط المحل، اختر «التصنيف» واضغط «حفظ».'],
     n: 'يمشي على كل عملياته السابقة والجاية، ما عدا اللي صنفتها بيدك لعملية وحدة.', go: 'uncshops', goL: 'افتح «صنّف حسب المحل»', m: 'm-shops' },
   { id: 'sms-fmtacc', t: 'sms', q: 'رسائل (مثل سداد الفواتير) ما فيها رقم حساب وتسألني كل مرة، كيف أوقفها؟', k: 'الحساب غير معروف سداد فاتورة بدون رقم حساب كل مرة تسالني حساب ثابت للصيغة',
     p: 'الرسالة اللي ما فيها رقم حسابك تسألك وش حسابها (اسأل ولا تخمّن). من 1.9.2 تقدر تجاوب مرة وحدة للصيغة كلها.',
     s: ['افتح «المراجعة».', 'في بطاقة «الحساب غير معروف» اختر الحساب.', 'خل «كل رسائل … على هالحساب» معلّم واضغط «احفظها». الرسائل المنتظرة من نفس الصيغة تمشي معها، والجاية ما تسألك.'],
-    n: 'تشيله من «المزيد» ← «الصيغ» ← الصيغة ← «شيله». رسالة فيها رقم حساب معروف تروح لحسابها مهما كان.', go: 'reviewc', m: 'm-sms' },
+    n: 'تشيله من «أنا» ← «الصيغ» ← الصيغة ← «شيله». رسالة فيها رقم حساب معروف تروح لحسابها مهما كان.', go: 'reviewc', m: 'm-sms' },
   { id: 'cat-shopname', t: 'cats', q: 'اسم المحل طالع غريب، كيف أسميه باسمي؟', k: 'اسم المحل تسمية غريب غير الاسم سم المحل فاتورة',
     s: ['افتح أي عملية من المحل.', 'تحت الاسم اضغط «سمّ المحل» (أو «غيّر الاسم»).', 'اكتب الاسم واحفظ.'],
     n: 'كل عملياته السابقة والجاية تطلع باسمك، واسم الفاتورة الأصلي يبقى بخط صغير تحته.', go: 'merchants', m: 'm-shops' },
   { id: 'cat-shopmerge', t: 'cats', q: 'نفس المحل طالع باسمين، كيف أدمجهم؟', k: 'دمج محلين مكرر اسمين نفس المحل ادمج',
-    s: ['افتح «المزيد» ← «المحلات» واضغط المحل اللي تبيه يبقى.', 'افتح «دمجه مع محل ثاني» تحت.', 'اختر المحل الثاني واضغط «ادمج المختار في …».'],
+    s: ['افتح «أنا» ← «المحلات» واضغط المحل اللي تبيه يبقى.', 'افتح «دمجه مع محل ثاني» تحت.', 'اختر المحل الثاني واضغط «ادمج المختار في …».'],
     n: 'يصيرون محل واحد بتصنيف واحد ومجموع واحد. وتقدر تتراجع بزر «تراجع». لو المحل الباقي موقعه متجاهل والمدموج له عمليات بمدن معتمدة، مدنها تبقى إلا لو وافقت على شيلها (يوريك العدد والمدن قبل).', go: 'merchants', m: 'm-shops' },
   { id: 'cat-new', t: 'cats', q: 'كيف أضيف تصنيف جديد أو تصنيف فرعي؟', k: 'تصنيف جديد فرعي رئيسي اضافة ايموجي لون',
-    s: ['افتح «المزيد» ← «التصنيفات».', 'تصنيف رئيسي: اضغط «+ تصنيف».', 'تصنيف فرعي: افتح التصنيف الرئيسي واضغط «+ تصنيف فرعي».', 'اكتب الاسم واختر الإيموجي واللون، ثم «حفظ».'], go: 'categories', m: 'm-cats' },
+    s: ['افتح «أنا» ← «التصنيفات».', 'تصنيف رئيسي: اضغط «+ تصنيف».', 'تصنيف فرعي: افتح التصنيف الرئيسي واضغط «+ تصنيف فرعي».', 'اكتب الاسم واختر الإيموجي واللون، ثم «حفظ».'], go: 'categories', m: 'm-cats' },
   { id: 'cat-del', t: 'cats', q: 'لو حذفت تصنيف، وش يصير بعملياته؟', k: 'حذف تصنيف عملياته تروح تنحذف نقل',
     p: 'ما تنحذف أي عملية. يسألك وين تروح عملياته: لتصنيف ثاني تختاره، أو تبقى بدون تصنيف. والمحلات والقواعد المربوطة به تتبع نفس الاختيار.',
     n: '«تبرعات» و«سحب نقدي» ما تنحذف لأن الحساب يستخدمها.', go: 'categories', m: 'm-cats' },
   { id: 'cat-rule', t: 'cats', q: 'كيف أخلي التطبيق يصنّف لحاله (القواعد)؟', k: 'قاعدة قواعد تلقائي اوتوماتيك يصنف لحاله شرط',
-    s: ['افتح «المزيد» ← «القواعد» واضغط «+ قاعدة».', 'حط الشرط: نص في الاسم، تاجر، مستفيد، مبلغ من–إلى، أو حساب.', 'اختر النتيجة: التصنيف (والنوع لو تبي).', 'اضغط «حفظ»، أو «حفظ وطبّقها على السابق».'],
+    s: ['افتح «أنا» ← «القواعد» واضغط «+ قاعدة».', 'حط الشرط: نص في الاسم، تاجر، مستفيد، مبلغ من–إلى، أو حساب.', 'اختر النتيجة: التصنيف (والنوع لو تبي).', 'اضغط «حفظ»، أو «حفظ وطبّقها على السابق».'],
     n: 'وتقدر تسويها من أي عملية: «تعديل النوع والخصائص والتفاصيل» ← «قاعدة من هذي العملية».', go: 'rules', m: 'm-rules' },
   { id: 'cat-ben', t: 'cats', q: 'كيف أصنّف تحويلاتي لشخص معين؟', k: 'مستفيد مستفيدون تحويل لشخص حوالة تصنيف الحوالات ايجار',
-    s: ['افتح «المزيد» ← «المستفيدون».', 'اضغط اسم الشخص.', 'اختر «التصنيف المعتاد لحوالاته» واضغط «حفظ».', 'يسألك «تطبيق التعديل على»: اختر «السابقة والقادمة» عشان تتصنف حوالاته القديمة بعد.'],
+    s: ['افتح «أنا» ← «المستفيدون».', 'اضغط اسم الشخص.', 'اختر «التصنيف المعتاد لحوالاته» واضغط «حفظ».', 'يسألك «تطبيق التعديل على»: اختر «السابقة والقادمة» عشان تتصنف حوالاته القديمة بعد.'],
     n: 'المستفيد ينعرف من رقم حسابه مو من اسمه، فما يختلط مع شخص ثاني بنفس الاسم.', go: 'beneficiaries' },
   { id: 'cat-nec', t: 'cats', q: 'وش يعني ضروري وكمالي، ومتكرر ومتغير؟', k: 'ضروري كمالي اختياري متكرر متغير غير محدد خصائص',
     p: 'خصائص تحددها أنت عشان التحليل: <b>الضرورة</b> (ضروري أو كمالي) و<b>التكرار</b> (متكرر أو متغير). كلها تبدأ «غير محدد» والتطبيق ما يخمّن.',
     s: ['تحددها على التصنيف (من «التصنيفات»)، أو المحل، أو العملية نفسها. والأدق يغلب.', 'اللي ما حددته يطلع «X ريال غير محدد» ومعه زر «حدّدها».'], go: 'necessity', m: 'm-nec' },
 
   { id: 'prod-cheap', t: 'cats', q: 'وين أشوف أرخص محل لمنتج معين؟', k: 'ارخص محل منتج سعر مقارنة متجر اسعار ارخص سعر وين ارخص',
-    s: ['«المزيد» ← «المتاجر والمنتجات».', 'اختر فوق «آخر سعر» أو «أرخص سعر صار».', 'في تبويب «المنتجات» ابحث عن المنتج: تحته أرخص محل وسعره وتاريخه.', 'اضغطه تشوف سعره في كل محل وكل المرات (ترتبها «الأحدث» أو «الأرخص»).', 'تبي مدينة وحدة؟ زر الفلتر جنب البحث ← المدينة.'],
+    s: ['«أنا» ← «المتاجر والمنتجات».', 'اختر فوق «آخر سعر» أو «أرخص سعر صار».', 'في تبويب «المنتجات» ابحث عن المنتج: تحته أرخص محل وسعره وتاريخه.', 'اضغطه تشوف سعره في كل محل وكل المرات (ترتبها «الأحدث» أو «الأرخص»).', 'تبي مدينة وحدة؟ زر الفلتر جنب البحث ← المدينة.'],
     n: 'الأسعار من الأغراض اللي تسجلها داخل الفواتير، ومن «+ سعر منتج»، ومن الأسعار اللي جتك من غيرك (تطلع بعلامة «مو شراء»). بسعر الحبة، والخصم يطلع «بخصم».', go: 'stores', m: 'm-prices' },
   { id: 'price-add', t: 'cats', q: 'شفت سعر منتج وما اشتريته، كيف أسجله؟', k: 'سعر منتج بدون شراء شفته رف محل سمعت من صديق سجل سعر اضافة سعر مو شراء',
-    s: ['«المزيد» ← «المتاجر والمنتجات» ← تبويب «المنتجات».', 'اضغط «+ سعر منتج».', 'اكتب المنتج، واختر المحل (أو «+ محل جديد») والمدينة، واكتب سعر الحبة والتاريخ.', 'اختر المصدر: «شفته في المحل» أو «من شخص»، واضغط «حفظ».'],
+    s: ['«أنا» ← «المتاجر والمنتجات» ← تبويب «المنتجات».', 'اضغط «+ سعر منتج».', 'اكتب المنتج، واختر المحل (أو «+ محل جديد») والمدينة، واكتب سعر الحبة والتاريخ.', 'اختر المصدر: «شفته في المحل» أو «من شخص»، واضغط «حفظ».'],
     n: 'يطلع بعلامة «مو شراء» ويدخل في مقارنة الأرخص، وما يغيّر أي رقم من صرفك. تعدّله أو تحذفه بالضغط عليه في صفحة المنتج.', go: 'stores', m: 'm-prices' },
   { id: 'price-share', t: 'cats', q: 'كيف أرسل أسعار منتجات لشخص ثاني؟', k: 'مشاركة اسعار ارسال تصدير اسعار منتجات صديق ملف اسعار',
-    s: ['«المزيد» ← «استيراد وتصدير الملفات» ← «مشاركة الأسعار».', 'اكتب اسمك، واختر: «كل شي» أو «مشترياتي بس» أو «تخصيص».', 'حدد المنتجات.', 'اضغط «صدّر الملف» وأرسله من نافذة المشاركة.'],
+    s: ['«أنا» ← «استيراد وتصدير الملفات» ← «مشاركة الأسعار».', 'اكتب اسمك، واختر: «كل شي» أو «مشترياتي بس» أو «تخصيص».', 'حدد المنتجات.', 'اضغط «صدّر الملف» وأرسله من نافذة المشاركة.'],
     n: 'الملف فيه المنتج والمحل والمدينة وسعر الحبة والتاريخ والخصم والمصدر واسمك (واسم صاحب السعر للي جتك من غيرك، والأسماء والملاحظات لو اخترتها). ما فيه أي شي عن حساباتك أو بطاقاتك أو مبالغ فواتيرك.', go: 'backup', m: 'm-prices' },
   { id: 'price-import', t: 'cats', q: 'وصلني ملف أسعار من شخص، كيف أستورده؟', k: 'استيراد اسعار ملف اسعار من صديق استلمت اسعار',
-    s: ['احفظ الملف في «الملفات» بجوالك.', '«المزيد» ← «استيراد وتصدير الملفات» ← «استيراد أسعار».', 'اختر الملف، وشوف من مين وكم سعر، واضغط «استيراد».'],
+    s: ['احفظ الملف في «الملفات» بجوالك.', '«أنا» ← «استيراد وتصدير الملفات» ← «استيراد أسعار».', 'اختر الملف، وشوف من مين وكم سعر، واضغط «استيراد».'],
     n: 'الأسعار تطلع في «المتاجر والمنتجات» بعلامة «مو شراء: من فلان»، ومحلاته تنضاف محلات جديدة «الاسم (من فلان)». ما تتغير مشترياتك ولا صرفك، وتقدر تتراجع.', go: 'backup', m: 'm-prices' },
   { id: 'invoice-add', t: 'cats', q: 'عندي فاتورة شراء (ورقة أو PDF)، كيف آخذ منها المنتجات وأسعارها؟', k: 'فاتورة شراء ورقة pdf صورة منتجات اسعار ذكاء اصطناعي برومبت chatgpt claude gemini استيراد فاتورة ايصال',
-    s: ['«المزيد» ← «المتاجر والمنتجات» ← «فاتورة شراء» (أو من «استيراد وتصدير الملفات»).', 'اختر لغة أسماء المنتجات، واضغط «انسخ البرومبت».', 'افتح أي ذكاء اصطناعي، الصق البرومبت، وأرفق صورة الفاتورة أو الـPDF. لو سألك عن شي جاوبه.', 'انسخ رده كامل، والصقه في «الصق رده هنا» واضغط «اقرأ».', 'راجع المحل والمنتجات والمجموع، وعدّل اللي تبي، واضغط «حفظ».'],
+    s: ['«أنا» ← «المتاجر والمنتجات» ← «فاتورة شراء» (أو من «استيراد وتصدير الملفات»).', 'اختر لغة أسماء المنتجات، واضغط «انسخ البرومبت».', 'افتح أي ذكاء اصطناعي، الصق البرومبت، وأرفق صورة الفاتورة أو الـPDF. لو سألك عن شي جاوبه.', 'انسخ رده كامل، والصقه في «الصق رده هنا» واضغط «اقرأ».', 'راجع المحل والمنتجات والمجموع، وعدّل اللي تبي، واضغط «حفظ».'],
     n: 'لو عندك عملية بنفس المبلغ في نفس اليوم أو اللي بعده يسألك: تضيف المنتجات أغراض فيها، أو تحفظها أسعار «من فاتورة» بس. وتقدر تشيل علامة أي منتج ما تبيه، وتتراجع بعد الحفظ.', go: 'stores', m: 'm-invoice' },
   { id: 'product-size', t: 'cats', q: 'كيف أسجل حجم المنتج (2 لتر، 500 غرام) وأشوف سعر الكيلو أو اللتر؟', k: 'حجم منتج لتر كيلو غرام مل حبة سعر الكيلو سعر اللتر عبوة اوفر حجم ثاني',
     s: ['في «+ سعر منتج» أو في «⋯» عند الغرض أو في شاشة فاتورة الشراء: اكتب الحجم واختر وحدته.', 'الحجم ينكتب آخر اسم المنتج («حليب المراعي 2 لتر»)، وكل حجم منتج لحاله.', 'في «المتاجر والمنتجات» يطلع جنبه سعر الكيلو أو اللتر أو الحبة، ولو فيه حجم ثاني أوفر ينبهك.'],
     n: 'الموزون (مثل الخضار بالكيلو) يطلع «الاسم (بالكيلو)» وسعره للكيلو، والوزن ينكتب لين 3 خانات (0.125 كيلو). ولو كتبت رقم الحجم بدون وحدة (أو العكس) ينبهك قبل الحفظ.', go: 'stores', m: 'm-prices' },
   { id: 'files-export', t: 'safe', q: 'كيف أصدّر محلاتي وتصنيفاتي وصيغ رسائلي (لجوال ثاني أو لشخص ثاني)؟', k: 'تصدير مختار محلات تصنيفات صيغ بنوك كلمات مدن منتجات ملف جوال ثاني شخص ثاني مشاركة اعدادات',
-    s: ['«المزيد» ← «استيراد وتصدير الملفات» ← «تصدير مختار».', 'اختر لمين الملف: «لي أنا» أو «لشخص ثاني».', 'حدد وش يطلع: كل نوع «الكل»، أو «تحديد» وتختار منه.', 'اضغط «صدّر الملف» وأرسله من نافذة المشاركة.'],
+    s: ['«أنا» ← «استيراد وتصدير الملفات» ← «تصدير مختار».', 'اختر لمين الملف: «لي أنا» أو «لشخص ثاني».', 'حدد وش يطلع: كل نوع «الكل»، أو «تحديد» وتختار منه.', 'اضغط «صدّر الملف» وأرسله من نافذة المشاركة.'],
     n: 'لشخص ثاني: المحل يطلع باسمه وأسماء فواتيره وتصنيفه بس، وأمثلة الصيغ وأشكال التاريخ وهمية. القواعد والمستفيدين ما يطلعون أبدًا، ولا عملياتك ولا حساباتك.', go: 'backup', m: 'm-files' },
   { id: 'files-import', t: 'safe', q: 'وصلني ملف مختار (محلات وتصنيفات وصيغ)، كيف أستورده؟', k: 'استيراد ملف مختار محلات تصنيفات صيغ استلمت ملف فروق حقي من الملف',
-    s: ['احفظ الملف في «الملفات» بجوالك.', '«المزيد» ← «استيراد وتصدير الملفات» ← «استيراد ملف مختار».', 'اختر الملف: يوريك وش بينضاف، وتشيل أي نوع ما تبيه.', 'لو فيه فروق مع محلاتك أو منتجاتك: اختر لكل فرق «حقي» أو «من الملف» (أو «نفّذ على الكل»)، ثم «استيراد».'],
+    s: ['احفظ الملف في «الملفات» بجوالك.', '«أنا» ← «استيراد وتصدير الملفات» ← «استيراد ملف مختار».', 'اختر الملف: يوريك وش بينضاف، وتشيل أي نوع ما تبيه.', 'لو فيه فروق مع محلاتك أو منتجاتك: اختر لكل فرق «حقي» أو «من الملف» (أو «نفّذ على الكل»)، ثم «استيراد».'],
     n: 'تغيير تصنيف محل يتطبق على عملياته مثل لما تغيّره بيدك. والصيغ توصل «تنتظر اعتمادك» في «الصيغ». وتقدر تتراجع بعد الاستيراد.', go: 'backup', m: 'm-files' },
   { id: 'shop-desc', t: 'cats', q: 'كيف أكتب وصف لمحل؟', k: 'وصف محل متجر ملاحظة عن المحل اوقات مكان',
-    s: ['«المزيد» ← «المتاجر والمنتجات» ← تبويب «المتاجر».', 'اضغط المحل، ثم «أضف وصف».', 'اكتب الوصف واضغط «حفظ».'],
+    s: ['«أنا» ← «المتاجر والمنتجات» ← تبويب «المتاجر».', 'اضغط المحل، ثم «أضف وصف».', 'اكتب الوصف واضغط «حفظ».'],
     n: 'أو من «المحلات»: اضغط المحل واكتب في «وصف المحل».', go: 'stores', m: 'm-prices' },
   { id: 'prod-merge', t: 'cats', q: 'نفس المنتج مكتوب باسمين، كيف أدمجهم؟', k: 'دمج منتجين نفس المنتج اسمين مختلفين منتج مكرر',
-    s: ['«المزيد» ← «المتاجر والمنتجات».', 'افتح المنتج.', 'تحت اضغط «دمجه مع منتج ثاني» واختر الاسم الثاني.', 'اضغط «ادمج المختار» ثم «دمج».'],
+    s: ['«أنا» ← «المتاجر والمنتجات».', 'افتح المنتج.', 'تحت اضغط «دمجه مع منتج ثاني» واختر الاسم الثاني.', 'اضغط «ادمج المختار» ثم «دمج».'],
     n: 'لو غلطت: «تراجع» قبل ما تسكّر التطبيق، أو بعدين «افصله» جنب الاسم الثاني في صفحة المنتج. وأي غرض تكتبه بعدين بالاسم الثاني يروح للمنتج نفسه.', go: 'stores', m: 'm-prices' },
 
   /* ===== رسائل البنك ===== */
   { id: 'sms-auto', t: 'sms', q: 'كيف توصل رسائل البنك للتطبيق تلقائيًا؟', k: 'رسائل تلقائي اختصار shortcut صندوق google ربط استقبال اتمتة sms',
     p: 'اختصار في الآيفون يرسل رسالة البنك أول ما توصل لصندوق مؤقت في حساب Google حقك، والتطبيق يسحبها منه ويحفظها على جهازك.',
-    s: ['افتح «المزيد» ← «الإعدادات» وانزل لـ«صندوق الرسائل (استقبال تلقائي)».', 'الصق «رابط /exec» و«المفتاح السري» واضغط «حفظ».', 'اضغط «اختبار الاتصال» وتأكد إنه نجح.', 'خل «اجلب الرسائل تلقائيًا» مفعّل.'],
+    s: ['افتح «أنا» ← «الإعدادات» وانزل لـ«صندوق الرسائل (استقبال تلقائي)».', 'الصق «رابط /exec» و«المفتاح السري» واضغط «حفظ».', 'اضغط «اختبار الاتصال» وتأكد إنه نجح.', 'خل «اجلب الرسائل تلقائيًا» مفعّل.'],
     go: 'settings', m: 'm-sms' },
   { id: 'sms-notarrive', t: 'sms', q: 'رسائل البنك ما توصل للتطبيق، وش أسوي؟', k: 'ما توصل ما وصلت الرسائل واقف جلب مشكلة الصندوق اختبار الاتصال',
-    s: ['افتح «المزيد» ← «الرسائل البنكية» واضغط «جلب الآن».', 'لو ما جا شي: «الإعدادات» ← «صندوق الرسائل» ← «اختبار الاتصال».', 'تأكد إن الأتمتة في تطبيق «الاختصارات» بالآيفون شغالة وما تطلب إذن كل مرة.', 'شيّك «المراجعة»: يمكن الرسالة وصلت وتنتظر تعريف صيغتها.'],
+    s: ['افتح «أنا» ← «الرسائل البنكية» واضغط «جلب الآن».', 'لو ما جا شي: «الإعدادات» ← «صندوق الرسائل» ← «اختبار الاتصال».', 'تأكد إن الأتمتة في تطبيق «الاختصارات» بالآيفون شغالة وما تطلب إذن كل مرة.', 'شيّك «المراجعة»: يمكن الرسالة وصلت وتنتظر تعريف صيغتها.'],
     go: 'messages', m: 'm-sms' },
   { id: 'sms-notx', t: 'sms', q: 'وصلت رسالة وما صارت عملية، ليش؟', k: 'رسالة ما صارت عملية ما انقرات شكل جديد تنتظر صيغة ما قدرت اقرا',
     p: 'التطبيق ما يخمّن: الرسالة تنقرأ بس إذا طابقت <b>صيغة معتمدة</b> بالضبط. أي شكل جديد ينتظرك في «المراجعة».',
@@ -6698,7 +6771,7 @@ const FAQ = [
   { id: 'sms-teach', t: 'sms', q: 'كيف أعرّف صيغة رسالة جديدة؟', k: 'تعريف صيغة تعليم شكل رسالة متغيرات المبلغ اعتمد الصيغة',
     s: ['من «المراجعة» اضغط «عملية: عرّف الصيغة» في بطاقة الرسالة.', 'اختر «نوع العملية».', 'أشّر في نص الرسالة على المتغيرات: المبلغ (مطلوب)، والمحل أو المستفيد، آخر 4 أرقام، الرصيد، الرسوم، التاريخ، الوقت.', 'تجيك معبّاة باقتراح، فصحح اللي غلط.', 'اضغط «اعتمد الصيغة». الرسائل اللي بنفس الشكل بعدها تمشي لحالها.'], go: 'reviewc', m: 'm-sms' },
   { id: 'sms-editfmt', t: 'sms', q: 'كيف أعدّل صيغة أو أحذفها؟', k: 'تعديل صيغة حذف صيغة الصيغ غلط القراءة',
-    s: ['افتح «المزيد» ← «الصيغ».', 'اضغط الصيغة.', 'اضغط «عدّل» أو «حذف الصيغة».'],
+    s: ['افتح «أنا» ← «الصيغ».', 'اضغط الصيغة.', 'اضغط «عدّل» أو «حذف الصيغة».'],
     n: 'الحذف ما يغيّر العمليات المحفوظة، والرسائل الجاية بنفس الشكل ترجع تسألك.', go: 'formats', m: 'm-sms' },
   { id: 'sms-near', t: 'sms', q: 'رسالة معتادة (مثل الراتب) طلبت تعريف صيغة، ليش؟', k: 'رسالة معتادة راتب شهرية تعريف صيغة ليش ما طابقت اقرب صيغة حدث الصيغة اسم الشهر سطر زايد',
     p: 'الصيغة تطابق الرسالة تمامًا: الأرقام تتغير عادي، بس لو تغيّرت كلمة ثابتة (مثل اسم الشهر، أو البنك غيّر صياغته) أو زاد سطر، تطلع لك تعرّفها. بطاقتها في «المراجعة» تقولك أقرب صيغة ووش الفرق.',
@@ -6711,12 +6784,12 @@ const FAQ = [
     s: ['افتح «المراجعة».', 'في بطاقة الرسالة اضغط «معلومات ولا تسألني عن هالشكل».'],
     n: 'الرسائل الجاية بنفس الشكل تنحفظ «معلومات» بدون عملية وبدون سؤال.', go: 'reviewc', m: 'm-sms' },
   { id: 'sms-ignore', t: 'sms', q: 'مرسل مو بنك يرسل لي رسائل (مثل شركة الاتصالات)، كيف أتجاهله؟', k: 'مرسل مو بنك تجاهل stc شركة اتصالات متجاهل البنوك',
-    s: ['من بطاقة رسالته في «المراجعة» اضغط «مو بنك: تجاهل رسائل …».', 'أو من «المزيد» ← «البنوك»: افتح المرسل واضغط «مو بنك: تجاهل رسائله».'],
+    s: ['من بطاقة رسالته في «المراجعة» اضغط «مو بنك: تجاهل رسائل …».', 'أو من «أنا» ← «البنوك»: افتح المرسل واضغط «مو بنك: تجاهل رسائله».'],
     n: 'رسائله تنحفظ بدون عمليات. وترجّعه من نفس الصفحة بـ«إلغاء التجاهل».', go: 'banks', m: 'm-banks' },
   { id: 'sms-otp', t: 'sms', q: 'هل رسائل رمز التحقق (OTP) تنحفظ؟', k: 'رمز تحقق otp كلمة مرور كود رسائل الدخول سري',
     p: 'الرسالة اللي فيها عبارة رمز واضحة (مثل «رمز التحقق» أو OTP) ما ينحفظ نصها أبدًا: صندوق الرسائل يرفضها، والتطبيق يحذف نصها لو وصلت. الرسالة المشكوك فيها (فيها كلمة «رمز» بس) ينحفظ نصها وتنتظر في «المراجعة» لين تضغط «رسالة رمز (احذف نصها)».', m: 'm-sms' },
   { id: 'sms-date', t: 'sms', q: 'تاريخ العملية انقرأ غلط من الرسالة، كيف أصلحه؟', k: 'تاريخ غلط يوم شهر سنة ترتيب شكل التاريخ معكوس',
-    s: ['افتح «المزيد» ← «الإعدادات» وانزل لـ«أشكال التاريخ في الرسائل».', 'اضغط الشكل واختر الترتيب الصحيح (يوم-شهر-سنة مثلًا).', 'اضغط «حفظ».'],
+    s: ['افتح «أنا» ← «الإعدادات» وانزل لـ«أشكال التاريخ في الرسائل».', 'اضغط الشكل واختر الترتيب الصحيح (يوم-شهر-سنة مثلًا).', 'اضغط «حفظ».'],
     n: 'يتصحح تاريخ العمليات اللي جا تاريخها من نفس الشكل، مو اللي حددت تاريخها بيدك ولا اللي أصلها كشف.', go: 'settings', m: 'm-sms' },
   { id: 'sms-card', t: 'sms', q: 'طلعت لي «بطاقة …1234» ومالكها غير محدد، وش أسوي؟', k: 'بطاقة جديدة مالك غير محدد لمن لي لشخص ثاني اداة دفع',
     p: 'رسالة جات ببطاقة ما يعرفها التطبيق. عملياتها تنحسب في صرفك مؤقتًا لين تحدد.',
@@ -6724,7 +6797,7 @@ const FAQ = [
   { id: 'acc-move', t: 'sms', q: 'عملية انحفظت على حساب غلط (أو على «حساب …1234» مو لي)، كيف أغيّره؟', k: 'حساب غلط تغيير حساب العملية نقل عملية حساب مؤقت ليس حسابي رقم المستفيد حساب جديد من رسالة',
     p: 'تقدر تغيّر حساب أي عملية جات من رسالة أو أدخلتها بيدك. اللي من كشف حسابها ثابت.',
     s: ['افتح العملية.', 'اضغط «تغيير» جنب اسم الحساب.', 'اختر الحساب الصحيح (أو «بدون حساب») واضغط «انقلها».', 'لو في الحساب عملية تشبهها يسألك: «نفس العملية: ادمجها» أو «عمليتان منفصلتان».'],
-    n: 'الحساب اللي انضاف تلقائي من رسالة ينحذف لحاله أول ما يفضى (إلا لو له عمليات في «المحذوفة»: تحذفه بيدك). ولو السبب صيغة الرسالة (رقم المستفيد انقرأ حسابك)، عدّل الصيغة («المزيد» ← «الصيغ» ← الصيغة ← «عدّل») وحط الرقم في «آخر 4 لحساب المستفيد». بعد «حفظ» اختر «أختار بيدي» وحدد حساب كل رسالة سابقة (و«على الكل» يحطها «بدون حساب»).', go: 'accounts', m: 'm-noacc' },
+    n: 'الحساب اللي انضاف تلقائي من رسالة ينحذف لحاله أول ما يفضى (إلا لو له عمليات في «المحذوفة»: تحذفه بيدك). ولو السبب صيغة الرسالة (رقم المستفيد انقرأ حسابك)، عدّل الصيغة («أنا» ← «الصيغ» ← الصيغة ← «عدّل») وحط الرقم في «آخر 4 لحساب المستفيد». بعد «حفظ» اختر «أختار بيدي» وحدد حساب كل رسالة سابقة (و«على الكل» يحطها «بدون حساب»).', go: 'accounts', m: 'm-noacc' },
   { id: 'acc-delete', t: 'sms', q: 'كيف أحذف حساب؟', k: 'حذف حساب شيل حساب حساب زايد حساب فاضي ازالة',
     p: 'الحساب ينحذف بس لو ما عليه ولا عملية، عشان الحذف ما يحذف أي عملية.',
     s: ['«الحسابات» ← اضغط الحساب.', 'لو فيه شي يمنع الحذف يطلع لك السبب. عمليات: «عملياته» وغيّر حسابها (اللي من رسالة أو يدوي)، أو احذفها. عملية تنتظر في «المراجعة»: قرر فيها.', 'لما يفضى يطلع «حذف الحساب».'],
@@ -6747,7 +6820,7 @@ const FAQ = [
     n: 'في اختلاف المحل: «نفس المحل، بس الكتابة مختلفة» يخلي التطبيق يتذكر الكتابة الثانية وما يسألك عنها مرة ثانية.', go: 'reviewc', m: 'm-dedupe' },
   { id: 'mg-near', t: 'merge', q: 'وش يعني «يمكن نفس العملية»؟ وكيف أغيّر نسبة فرق المبلغ؟', k: 'يمكن نفس العملية مبلغ مختلف فرق بسيط نسبة 3% عملة اجنبية',
     p: 'نفس المحل ونفس الحساب أو البطاقة وفي حدود 3 أيام، بس المبلغ يختلف بفرق بسيط (3% أو أقل)، مثل شراء بعملة أجنبية. التطبيق يسألك: نفس العملية (وأي مبلغ تعتمد) أو عمليتين. ولين تقرر، الجديدة ما تنحسب في صرفك، حتى لو كانت شراء ثاني حقيقي من نفس المحل بمبلغ قريب.',
-    s: ['لتغيير النسبة: «المزيد» ← «الإعدادات» ← «الدمج بين الرسالة والكشف».', 'عدّل «فرق المبلغ المقبول (%)» (من 0 إلى 20، و0 عشان ما يسألك أبدًا).', 'اضغط «حفظ الإعدادات».'], go: 'settings', m: 'm-dedupe' },
+    s: ['لتغيير النسبة: «أنا» ← «الإعدادات» ← «الدمج بين الرسالة والكشف».', 'عدّل «فرق المبلغ المقبول (%)» (من 0 إلى 20، و0 عشان ما يسألك أبدًا).', 'اضغط «حفظ الإعدادات».'], go: 'settings', m: 'm-dedupe' },
   { id: 'mg-dup', t: 'merge', q: 'طلع لي «تكرار محتمل»، وش أسوي؟', k: 'تكرار محتمل مشكوك نفس العملية دمج عمليتان منفصلتان',
     p: 'عمليتين متشابهتين والتطبيق مو متأكد إنهم نفس العملية، فما يدمج ولا يحذف لحاله.',
     s: ['بين كشف وعملية عندك: اختر «نفس العملية (دمج)» أو «عمليتان منفصلتان».', 'بين رسالتين (نفس المبلغ والمحل والدقيقة، مثل قهوتين ورا بعض): الثنتين محسوبتين. اختر «عمليتان مختلفتان»، أو «نفس الرسالة: احسبها مرة وحدة».', 'لو العنوان «أكثر من عملية محتملة»: يعرض كل العمليات اللي تنطبق. اختر الصحيحة («هذي هي»)، أو «عملية مستقلة».'],
@@ -6763,7 +6836,7 @@ const FAQ = [
   { id: 'num-spend', t: 'nums', q: 'كيف ينحسب «صرفك» (الإنفاق الحقيقي)؟', k: 'صرف انفاق حقيقي كيف ينحسب الرقم المجموع حساب',
     p: 'أي فلوس طلعت منك تنحسب صرف (مشتريات، فواتير، سحب نقدي، تحويل لشخص، رسوم) ناقص الاستردادات. وما ينحسب: التحويل بين حساباتك، سداد البطاقة الائتمانية (مشترياتها انحسبت وقت الشراء)، والسلفة لشخص.', go: 'spend', m: 'm-main' },
   { id: 'num-outside', t: 'nums', q: 'وين أشوف المبالغ اللي ما دخلت في الصرف، وليش ما انحسبت؟', k: 'ما انحسب غير محسوبة مستثنى ليش ما دخل خارج الصرف مبالغ غير محسوبة',
-    s: ['افتح «المزيد» ← «مبالغ غير محسوبة في الصرفيات».', 'اختر الفترة من فوق.', 'تطلع خمس أنواع، وكل نوع معه مجموعه وعدده وليش ما انحسب: اخترت لها «لا تحسبها في الصرف»، بطاقة أو حساب مستثنى، تحويلات بين حساباتك، سداد البطاقات الائتمانية، سلف لأشخاص.', 'اضغط أي نوع يفتح عملياته.'],
+    s: ['افتح «أنا» ← «مبالغ غير محسوبة في الصرفيات».', 'اختر الفترة من فوق.', 'تطلع خمس أنواع، وكل نوع معه مجموعه وعدده وليش ما انحسب: اخترت لها «لا تحسبها في الصرف»، بطاقة أو حساب مستثنى، تحويلات بين حساباتك، سداد البطاقات الائتمانية، سلف لأشخاص.', 'اضغط أي نوع يفتح عملياته.'],
     n: 'المبلغ اللي ينتظر قرارك في «المراجعة» (مثل «اختلاف بين مصدرين») ما يطلع هنا: مو محسوب ولا مستبعد لين تقرر.', go: 'outside', m: 'm-outside' },
   { id: 'num-exclude', t: 'nums', q: 'كيف أخلي عملية ما تنحسب في الصرف؟', k: 'لا تحسبها استبعاد استثناء عملية ما تنحسب شيلها من الصرف',
     s: ['افتح العملية.', 'اضغط «لا تحسبها في الصرف» تحت.', 'ترجعها بزر «احسبها في الصرف».'],
@@ -6773,7 +6846,7 @@ const FAQ = [
     n: 'كل الفترات تنحسب من جديد لحالها.', go: 'accounts', m: 'm-outside' },
   { id: 'num-cycle', t: 'nums', q: 'وش هي «الدورة»؟ وكيف أخليها على الشهر الميلادي؟', k: 'دورة راتب شهر ميلادي يوم الراتب بداية الشهر فترة',
     p: 'الدورة تبدأ من يوم نزول الراتب وتنتهي باليوم اللي قبل الراتب الجاي.',
-    s: ['افتح «المزيد» ← «الإعدادات».', 'في «الدورة المالية» اختر «دورة الراتب» أو «الشهر الميلادي».', 'وتقدر تغيّر «يوم الراتب الافتراضي» (للشهر اللي ما لقى فيه راتب)، ثم «حفظ الإعدادات».'], go: 'settings', m: 'm-cycle' },
+    s: ['افتح «أنا» ← «الإعدادات».', 'في «الدورة المالية» اختر «دورة الراتب» أو «الشهر الميلادي».', 'وتقدر تغيّر «يوم الراتب الافتراضي» (للشهر اللي ما لقى فيه راتب)، ثم «حفظ الإعدادات».'], go: 'settings', m: 'm-cycle' },
   { id: 'num-compare', t: 'nums', q: 'المقارنة في «صرفياتك» مع وش تقارن؟ ووش يعني «ما فيه عمليات في الفترة السابقة»؟', k: 'مقارنة اكثر اقل الفترة السابقة نسبة سهم ما فيه عمليات بيانات ناقصة',
     p: 'الفترة اللي ما انتهت تنقارن أيامها اللي مضت بنفس عدد الأيام من الفترة اللي قبلها. والفترة المنتهية تنقارن باللي قبلها كاملة.',
     n: 'المقارنة تطلع دايمًا. إلا لو الفترة السابقة ما فيها ولا عملية، فيطلع «ما فيه عمليات في الفترة السابقة». ولو فيه حساب كشوفه ما تغطي الفترتين كاملة يطلع تحتها «قد تكون بيانات هذه الفترة غير مكتملة.»: ما تمنع المقارنة، واضغطها تشوف الحساب والأيام الناقصة.', go: 'spend', m: 'm-spend' },
@@ -6784,16 +6857,16 @@ const FAQ = [
     s: ['افتح «صرفياتك» واختر «أسبوعي» أو «الدورة».', 'اضغط مطوّل على يوم في الرسم.', 'اضغط أي يوم ثاني تضيفه، واضغطه مرة ثانية تشيله.', 'يطلع مجموعها ومتوسطها وتصنيفاتها وعملياتها. × يلغي التحديد.'],
     n: 'المتوسط = المجموع ÷ عدد الأيام المحددة، واليوم اللي صرفه صفر ينعد.', go: 'spend', m: 'm-spend' },
   { id: 'num-cmp2', t: 'nums', q: 'كيف أقارن فترتين أو مدينتين؟', k: 'مقارنات فترتين مدينتين شهر بشهر عبر الفترات',
-    s: ['افتح «المزيد» ← «التحليل والتخطيط» ← «المقارنات».', 'اختر: «فترتين»، «مدينتين»، أو «عبر الفترات».', 'واختر المسار: «العمليات المالية» أو «المنتجات».'], go: 'compare', m: 'm-nec' },
+    s: ['افتح «أنا» ← «التحليل والتخطيط» ← «المقارنات».', 'اختر: «فترتين»، «مدينتين»، أو «عبر الفترات».', 'واختر المسار: «العمليات المالية» أو «المنتجات».'], go: 'compare', m: 'm-nec' },
   { id: 'num-income', t: 'nums', q: 'وين أشوف دخلي والفائض وأرصدة حساباتي؟', k: 'دخل راتب فائض رصيد ارصدة باقي كم بقى',
-    p: 'في «المزيد» ← «الدخل»: دخلك المؤكد، والفائض (الدخل ناقص الإنفاق)، وأرصدة حساباتك. مستقلة عن صفحات الصرف.', go: 'income', m: 'm-main' },
+    p: 'في «أنا» ← «الدخل»: دخلك المؤكد، والفائض (الدخل ناقص الإنفاق)، وأرصدة حساباتك. مستقلة عن صفحات الصرف.', go: 'income', m: 'm-main' },
   { id: 'num-report', t: 'nums', q: 'كيف أطلّع تقرير PDF أو أطبعه؟', k: 'تقرير pdf طباعة حفظ ملف مشاركة print',
-    s: ['افتح «المزيد» ← «التقرير».', 'اختر الفترة بـ«تغيير الفترة».', 'اضغط «طباعة / حفظ PDF».'], go: 'report' },
+    s: ['افتح «أنا» ← «التقرير».', 'اختر الفترة بـ«تغيير الفترة».', 'اضغط «طباعة / حفظ PDF».'], go: 'report' },
   { id: 'num-fees', t: 'nums', q: 'الرسوم كيف تنحسب؟', k: 'رسوم ضريبة عمولة رسوم تحويل رسوم سحب دفعت رسوم',
     p: 'العملية تنحسب كاملة مع رسومها تحت تصنيفها هي. والرسوم تنحسب صرف حتى لو الأصل ما ينحسب (مثل رسوم حوالة لحسابك). «دفعت رسوم» في «صرفياتك» معلومة بس: مجموع الرسوم في الفترة.', m: 'm-types' },
   { id: 'num-roundup', t: 'nums', q: 'وش هو «التقريب»؟ وكيف أحدد وجهته؟', k: 'تقريب هلل اقرب ريال وجهة ادخار تبرع خيرية',
     p: 'هلل تكمّل الشراء لأقرب ريال وتروح لحساب ادخار أو جهة خيرية. لين تحدد وجهتها تنحسب صرف.',
-    s: ['افتح «المزيد» ← «الإعدادات» ← «وجهة التقريب» واضغط «تغيير».', 'اختر: حساب ادخار لي (ما تنحسب صرف)، أو جهة خيرية (تنحسب تحت «تبرعات»).', 'اضغط «حفظ».'], go: 'settings', m: 'm-round' },
+    s: ['افتح «أنا» ← «الإعدادات» ← «وجهة التقريب» واضغط «تغيير».', 'اختر: حساب ادخار لي (ما تنحسب صرف)، أو جهة خيرية (تنحسب تحت «تبرعات»).', 'اضغط «حفظ».'], go: 'settings', m: 'm-round' },
   { id: 'num-liq', t: 'nums', q: 'كم أقدر أصرف الحين (السيولة)؟', k: 'سيولة كم اقدر اصرف المتاح رصيد قابل للصرف',
     p: 'في «التحليل والتخطيط» ← «السيولة القابلة للصرف»: أرصدة حساباتك القابلة للصرف + النقد − المستحق على البطاقات − الأموال المحجوزة.',
     n: 'تحتاج رصيد حساب معروف (من كشف، أو رسالة فيها الرصيد).', go: 'liquidity', m: 'm-liq' },
@@ -6809,10 +6882,10 @@ const FAQ = [
     p: '«بدون مدينة»: مشتريات أو سحب أو مصروف نقدي ما لها مدينة ولا اقتراح. 📍 واسم المدينة وبعده علامة استفهام بلون تنبيه (مثل «📍 الرياض؟»): فيه اقتراح من موقع جوالك وما اعتمدته.',
     n: 'التحويلات والرسوم ما ينطلب لها مدينة.', m: 'm-nocity' },
   { id: 'city-shop', t: 'city', q: 'محل ما يهمني موقعه (اشتراك أو تطبيق)، كيف أتجاهل موقعه دايم؟', k: 'تجاهل الموقع للمحل اشتراك تطبيق اونلاين دايم كل عمليات المحل القادمة السابقة',
-    s: ['افتح عملية من المحل مدينتها مو معتمدة (المعتمدة ما يطلع فيها الزر).', 'في سطر 📍 اضغط «تجاهل الموقع».', 'اختر: «هذه العملية فقط»، «عمليات هذا المحل القادمة»، أو «عمليات هذا المحل السابقة والقادمة».', 'في «السابقة والقادمة» يوريك كم عملية بتنشال مدينتها ويطلب تأكيدك.', 'أو من «المزيد» ← «المحلات»: افتح المحل واضغط «📍 تجاهل الموقع لعمليات هذا المحل».'],
+    s: ['افتح عملية من المحل مدينتها مو معتمدة (المعتمدة ما يطلع فيها الزر).', 'في سطر 📍 اضغط «تجاهل الموقع».', 'اختر: «هذه العملية فقط»، «عمليات هذا المحل القادمة»، أو «عمليات هذا المحل السابقة والقادمة».', 'في «السابقة والقادمة» يوريك كم عملية بتنشال مدينتها ويطلب تأكيدك.', 'أو من «أنا» ← «المحلات»: افتح المحل واضغط «📍 تجاهل الموقع لعمليات هذا المحل».'],
     n: 'بعدها كل عملية جاية من المحل تجي متجاهلة حتى لو الجوال سجّل موقع. وتقدر تحدد مدينة بيدك لعملية وحدة منه.', go: 'merchants', m: 'm-city' },
   { id: 'city-shopback', t: 'city', q: 'كيف أرجّع الموقع لمحل تجاهلته؟', k: 'رجع الموقع الغاء تجاهل المحل رجعه',
-    s: ['افتح «المزيد» ← «المحلات» واضغط المحل.', 'يطلع «الموقع متجاهل لهذا المحل»: اضغط «رجّعه».', 'اختر: «وقّف التجاهل للعمليات الجديدة بس»، أو «رجّع كل شي مثل ما كان».'], go: 'merchants', m: 'm-city' },
+    s: ['افتح «أنا» ← «المحلات» واضغط المحل.', 'يطلع «الموقع متجاهل لهذا المحل»: اضغط «رجّعه».', 'اختر: «وقّف التجاهل للعمليات الجديدة بس»، أو «رجّع كل شي مثل ما كان».'], go: 'merchants', m: 'm-city' },
   { id: 'city-undo', t: 'city', q: 'حددت مدينة لعملية وأبي أتجاهل موقعها، كيف؟', k: 'تجاهل الموقع عملية لها مدينة معتمدة شيل المدينة الغاء المدينة',
     s: ['افتح العملية.', 'في سطر المدينة اضغط «تجاهل الموقع» (جنب «تغيير»).', 'لو لها محل، اختر «هذه العملية فقط».'],
     n: 'المدينة تنشال والعملية تصير متجاهلة الموقع. ترجّع لها مدينة متى ما بغيت من «حدد».', m: 'm-city' },
@@ -6820,10 +6893,10 @@ const FAQ = [
     s: ['افتح «العمليات».', 'اضغط «تحديد» وحدد العمليات.', 'اضغط «تجاهل الموقع» تحت ووافق.'],
     n: 'اللي لها مدينة تنشال مدينتها وتصير متجاهلة.', go: 'txs', m: 'm-city' },
   { id: 'city-trip', t: 'city', q: 'سافرت، كيف أحط مدينة لكل عمليات السفرة؟', k: 'سفر سفرة رحلة فترة مدينة كل العمليات من تاريخ الى تاريخ',
-    s: ['افتح «المزيد» ← «الفترات» واضغط «+ فترة».', 'حدد «من» و«إلى».', 'اضغط «اختر مدينة».', 'اضغط «حفظ» واختر: «اللي بدون مدينة بس» أو «كل العمليات».'],
+    s: ['افتح «أنا» ← «الفترات» واضغط «+ فترة».', 'حدد «من» و«إلى».', 'اضغط «اختر مدينة».', 'اضغط «حفظ» واختر: «اللي بدون مدينة بس» أو «كل العمليات».'],
     n: 'العمليات اللي يشملها تجاهل محلها ما تاخذ مدينة الفترة (لو التجاهل «القادمة» بس، عملياته القديمة تاخذها عادي). والعملية اللي سجّل لها الجوال مدينة ثانية ما تتغير.', go: 'ignore', m: 'm-periods' },
   { id: 'city-current', t: 'city', q: 'كيف أغيّر «مدينتي الحالية»؟', k: 'مدينتي الحالية انتقلت تغيير المدينة الافتراضية',
-    s: ['افتح «المزيد» ← «الإعدادات» ← «مدينتي الحالية».', 'اختر المدينة.', 'اضغط «حفظ الإعدادات».'],
+    s: ['افتح «أنا» ← «الإعدادات» ← «مدينتي الحالية».', 'اختر المدينة.', 'اضغط «حفظ الإعدادات».'],
     n: 'تُستخدم كاقتراح احتياطي بس، وما تدخل تحليل المدن.', go: 'settings', m: 'm-city' },
   { id: 'city-stats', t: 'city', q: 'وين أشوف صرفي حسب المدينة؟', k: 'تحليل المدن وين اصرف حسب المدينة',
     p: 'في «التحليل والتخطيط» ← «المدن». الأرقام للمدن اللي اعتمدتها بس، وتقدر تضيف اقتراحات الموقع بزر «تضمين اقتراحات الموقع» (رقم تقديري).', go: 'cities', m: 'm-cities' },
@@ -6833,12 +6906,12 @@ const FAQ = [
   /* ===== المجموعات والفترات ===== */
   { id: 'grp-new', t: 'groups', q: 'وش هي المجموعات، وكيف أسوي وحدة؟', k: 'مجموعة مجموعات رحلة رمضان زواج تاثيث تجميع جديدة',
     p: 'طريقة تجميع مستقلة عن التصنيف (رحلة، رمضان، تأثيث…). كل مجموعة تنحسب لحالها.',
-    s: ['افتح «المزيد» ← «التحليل والتخطيط» ← «المجموعات».', 'اضغط «+ مجموعة».', 'اكتب الاسم، والباقي اختياري (إيموجي، ميزانية، تاريخ من–إلى)، ثم «حفظ».'], go: 'groups', m: 'm-groups' },
+    s: ['افتح «أنا» ← «التحليل والتخطيط» ← «المجموعات».', 'اضغط «+ مجموعة».', 'اكتب الاسم، والباقي اختياري (إيموجي، ميزانية، تاريخ من–إلى)، ثم «حفظ».'], go: 'groups', m: 'm-groups' },
   { id: 'grp-add', t: 'groups', q: 'كيف أضيف عملية لمجموعة؟', k: 'اضافة عملية لمجموعة + مجموعة اختيار',
     s: ['افتح العملية.', 'في سطر 🏷️ اضغط «+ مجموعة» (أو «تعديل»).', 'علّم المجموعة واضغط «تم».'],
     n: 'العملية تقدر تكون في أكثر من مجموعة. وتقدر تضيف غرض واحد من الفاتورة لمجموعة من «⋯» جنب الغرض.', m: 'm-groups' },
   { id: 'grp-period', t: 'groups', q: 'كيف أضيف كل عمليات فترة معينة لمجموعة تلقائيًا؟', k: 'فترة مجموعة تلقائي كل الصرف من تاريخ الى تاريخ ربط',
-    s: ['افتح «المزيد» ← «الفترات» واضغط «+ فترة».', 'حدد «من» و«إلى».', 'تحت «المجموعة» اختر المجموعة.', 'اضغط «حفظ».'],
+    s: ['افتح «أنا» ← «الفترات» واضغط «+ فترة».', 'حدد «من» و«إلى».', 'تحت «المجموعة» اختر المجموعة.', 'اضغط «حفظ».'],
     n: 'كل صرف الفترة يدخل المجموعة، واللي يوصل بعدين داخلها ينضاف لحاله. التحويل بين حساباتك وسداد البطاقات ما يدخلون.', go: 'ignore', m: 'm-periods' },
   { id: 'grp-hide', t: 'groups', q: 'خلصت من مجموعة (مثل سفرة)، كيف أخفيها عشان ما تتراكم؟', k: 'اخفاء اخفي مخفية مجموعة خلصت انتهت تتراكم قائمة الاختيار ضغط مطول',
     s: ['من نافذة اختيار المجموعات: اضغط مطوّل على المجموعة، ثم «إخفاء المجموعة».', 'أو من صفحة «المجموعات»: اضغط «إخفاء» جنبها.'],
@@ -6868,16 +6941,16 @@ const FAQ = [
     s: ['افتح المجموعة واضغط «تعديل».', 'اكتب «الميزانية» واضغط «حفظ».'],
     n: 'يجيك تنبيه عند النسبة اللي حددتها (80% افتراضيًا) وعند 100%.', go: 'groups', m: 'm-groups' },
   { id: 'grp-ignoreflags', t: 'groups', q: 'عندي فترة ما أبي أصنّف عملياتها، كيف أشيل علاماتها؟', k: 'تجاهل علامات بدون تصنيف بدون مدينة فترة تجاهل يحتاج منك',
-    s: ['افتح «المزيد» ← «الفترات» واضغط «+ فترة».', 'حدد «من» و«إلى».', 'تحت «التجاهل» علّم: علامة «بدون مدينة» و/أو علامات التصنيف.', 'اضغط «حفظ».'],
+    s: ['افتح «أنا» ← «الفترات» واضغط «+ فترة».', 'حدد «من» و«إلى».', 'تحت «التجاهل» علّم: علامة «بدون مدينة» و/أو علامات التصنيف.', 'اضغط «حفظ».'],
     n: 'العلامات تختفي وما تنعد في «يحتاج منك». الأرقام ما تتغير.', go: 'ignore', m: 'm-periods' },
 
   /* ===== الالتزامات والحدود والتنبيهات ===== */
   { id: 'plan-limit', t: 'plan', q: 'كيف أحط حد صرف لتصنيف أو لصرفي كله؟', k: 'حد حدود صرف ميزانية تصنيف سقف تنبيه 80',
-    s: ['افتح «المزيد» ← «حدود الصرف» واضغط «+ حد».', 'اختر «تصنيف» (واختر التصنيف) أو «الإنفاق الكلي».', 'اكتب «الحد للدورة» واضغط «حفظ».'],
+    s: ['افتح «أنا» ← «حدود الصرف» واضغط «+ حد».', 'اختر «تصنيف» (واختر التصنيف) أو «الإنفاق الكلي».', 'اكتب «الحد للدورة» واضغط «حفظ».'],
     n: 'ينبهك عند النسبة اللي تحددها (80% افتراضيًا) وعند 100%.', go: 'limits', m: 'm-limits' },
-  { id: 'plan-commit', t: 'plan', q: 'وش هي «الالتزامات الدائمة»؟ وكيف أضيف التزام؟', k: 'التزام التزامات دائمة ايجار قسط اشتراك فاتورة شهري ثابت',
+  { id: 'plan-commit', t: 'plan', q: 'وش هي «الأقساط والفواتير الثابتة»؟ وكيف أضيف التزام؟', k: 'التزام التزامات دائمة ايجار قسط اشتراك فاتورة شهري ثابت',
     p: 'مصاريفك اللي لازم تندفع (إيجار، قسط، اشتراك…). أنت اللي تحددها.',
-    s: ['على محل أو مستفيد: افتح صفحته، وفي «التزام دائم» اختر «نعم»، ثم «حفظ».', 'على عملية وحدة: «تعديل النوع والخصائص والتفاصيل» ← «التزام دائم».', 'أو على تصنيف كامل من «التصنيفات».', 'بعدها جاوب على سؤال الاعتماد في صفحة «الالتزامات الدائمة».'], go: 'commitments', m: 'm-commit' },
+    s: ['على محل أو مستفيد: افتح صفحته، وفي «التزام دائم» اختر «نعم»، ثم «حفظ».', 'على عملية وحدة: «تعديل النوع والخصائص والتفاصيل» ← «التزام دائم».', 'أو على تصنيف كامل من «التصنيفات».', 'بعدها جاوب على سؤال الاعتماد في صفحة «الأقساط والفواتير الثابتة».'], go: 'commitments', m: 'm-commit' },
   { id: 'plan-approve', t: 'plan', q: 'وش يعني التزام «ينتظر اعتماد مبلغه»؟', k: 'ينتظر اعتماد مبلغ نعتمد قيمة معتمدة مبلغ ثاني قيمته متغيرة',
     p: 'التطبيق يسألك عن مبلغ الالتزام المعتمد: «نعم اعتمده» (آخر فاتورة)، «مبلغ ثاني»، أو «قيمته متغيرة». لين تجاوب ما ينحسب التزام.',
     n: 'ولو المحل أو المستفيد التزام معتمد عندك واكتشف التطبيق نمط دفعه (شهري مثلًا)، يسألك عن الجدول بس: «اكتشفنا نمط دفع لهذا الالتزام، هل تريد اعتماد الجدول؟».', go: 'commitments', m: 'm-commit' },
@@ -6885,7 +6958,7 @@ const FAQ = [
     p: 'آخر دفعة لالتزام تختلف عن مبلغه المعتمد. اختر: «تحديث بالسعر»، «خله متغير»، «استثناء هالشهر»، «دفعت حق شهرين»، أو «دفعت مقدم للشهر الجاي».',
     n: 'حد التنبيه (5% افتراضيًا) يتغير من «الإعدادات».', go: 'commitments', m: 'm-commit' },
   { id: 'plan-alerts', t: 'plan', q: 'وين التنبيهات؟ وكيف أخفي تنبيه أو أأجّله؟', k: 'تنبيهات جرس اخفاء تاجيل ذكرني وين راحت التنبيهات التحليل',
-    p: 'التنبيهات في «المزيد» تحت «يحتاج منك»، ومن الجرس في «الرئيسية». (انشالت من داخل «التحليل والتخطيط» في 1.8.0.)',
+    p: 'التنبيهات في «أنا» تحت «يحتاج منك»، ومن الجرس في «الرئيسية». (انشالت من داخل «التحليل والتخطيط» في 1.8.0.)',
     s: ['«إخفاء»: يخفي نفس التنبيه نهائيًا.', '«ذكرني بكرة» أو «بعد أسبوع»: يأجّله.', 'ترجّع المخفي من «مخفية أو مؤجلة» آخر الصفحة.'], go: 'alerts', m: 'm-alerts' },
   { id: 'plan-reserve', t: 'plan', q: 'وش هي «الأموال المحجوزة»؟', k: 'حجز محجوز اموال محجوزة ادخار لغرض',
     p: 'مبالغ تحجزها لغرض (أو لالتزام قادم) فتنخصم من «السيولة القابلة للصرف» عشان ما تصرفها. من «التحليل والتخطيط» ← «الأموال المحجوزة» ← «+ حجز».', go: 'reserves', m: 'm-liq' },
@@ -6900,10 +6973,10 @@ const FAQ = [
     p: 'إيه، لو مركّب اختصار الآيفون: يرسل نص الرسالة لصندوق مؤقت في <b>حساب Google حقك أنت</b>. تبقى فيه لين يسحبها التطبيق ويحفظها على جهازك، وبعدها يأكد الاستلام وينحذف نصها من الصندوق. واللي ما انسحبت تنحذف بعد 30 يوم (مع أول إرسال أو جلب بعدها).',
     n: 'الآيبان وأرقام الحسابات تنخفي قبل ما تنحفظ في الصندوق (يبقى آخر 4 أرقام وعلامة مختصرة يتعرف بها التطبيق على نفس الحساب)، ورسائل الرموز الواضحة ما تنحفظ فيه أصلًا، وينرسل اسم المدينة بس بدون إحداثيات. بعد الحذف يبقى رقم الرسالة وعلامة بدون نص 60 يوم عشان ما تنعاد. إيقاف «اجلب الرسائل تلقائيًا» في التطبيق ما يوقف الإرسال: اللي يوقفه إيقاف الأتمتة في «الاختصارات». ولو ما تبي تستخدم الصندوق: الصق الرسائل بيدك.', go: 'settings', m: 'm-privacy' },
   { id: 'safe-backup', t: 'safe', q: 'كيف أسوي نسخة احتياطية؟', k: 'نسخة احتياطية نسخ احتياطي تصدير حفظ backup ملفات',
-    s: ['افتح «المزيد» ← «استيراد وتصدير الملفات».', 'في «تصدير نسخة احتياطية» اضغط «تصدير الآن».', 'في الآيفون: من قائمة المشاركة اختر «حفظ في الملفات».'],
+    s: ['افتح «أنا» ← «استيراد وتصدير الملفات».', 'في «تصدير نسخة احتياطية» اضغط «تصدير الآن».', 'في الآيفون: من قائمة المشاركة اختر «حفظ في الملفات».'],
     n: 'سوّها بانتظام: بياناتك على جهازك بس. والتطبيق يذكّرك إذا مر عليها وقت (تحدد المدة من «الإعدادات»).', go: 'backup' },
   { id: 'safe-restore', t: 'safe', q: 'غيّرت جوالي، كيف أنقل بياناتي (استعادة نسخة)؟', k: 'استعادة استرجاع نسخة جوال جديد نقل البيانات restore',
-    s: ['في الجوال القديم: «المزيد» ← «استيراد وتصدير الملفات» ← «تصدير الآن» واحفظ الملف (في iCloud مثلًا).', 'في الجوال الجديد: افتح التطبيق ← «المزيد» ← «استيراد وتصدير الملفات».', 'اضغط «اختيار ملف نسخة…» واختر الملف.', 'اضغط «استبدال كل البيانات» في التأكيد.'],
+    s: ['في الجوال القديم: «أنا» ← «استيراد وتصدير الملفات» ← «تصدير الآن» واحفظ الملف (في iCloud مثلًا).', 'في الجوال الجديد: افتح التطبيق ← «أنا» ← «استيراد وتصدير الملفات».', 'اضغط «اختيار ملف نسخة…» واختر الملف.', 'اضغط «استبدال كل البيانات» في التأكيد.'],
     n: 'الاستعادة تستبدل كل بيانات الجهاز بمحتوى النسخة (ما فيه دمج). وفي الجوال الجديد إعداد صندوق الرسائل يجي فاضي: الصق «رابط /exec» و«المفتاح السري» من جديد في «الإعدادات».', go: 'backup' },
   { id: 'safe-file', t: 'safe', q: 'وش فيه ملف النسخة الاحتياطية؟ وهل هو مشفّر؟', k: 'ملف النسخة محتوى مشفر تشفير json احد يقراه امن',
     p: 'ملف فيه كل بياناتك: الحسابات والعمليات والمحلات والمستفيدون والتصنيفات والقواعد والإعدادات، ونصوص رسائل البنك المحفوظة (بعد إخفاء الأرقام) وسجل التعديلات. <b>مو مشفّر</b>: أي أحد يحصل على الملف يقدر يقراه، فاحفظه في مكان تثق فيه.',

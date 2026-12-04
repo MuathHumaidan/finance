@@ -394,6 +394,50 @@ tr[data-action]:active td{background:var(--pri-soft)}
   table{font-size:11px} tr{break-inside:avoid}
   .card{box-shadow:none;border:1px solid var(--line)}
 }
+/* 1.9.4: ترتيب الواجهة: رقم واحد كبير، «يحتاج منك» سطر واحد، مسافات أوسع، والبرتقالي بس للي يحتاج قرار */
+:root{--gap:16px}
+body{padding-bottom:calc(170px + var(--safe-b))}
+.list .it{padding:14px 0;min-height:56px}
+.tx{padding:13px 0}
+.card h2.soft{font-size:15px;font-weight:600}
+.hlink{font-size:14px;font-weight:600}
+.hero.homehero{padding:calc(56px + var(--safe-t)) 20px 26px}
+.hero .tools .cnt{background:var(--warn)}
+.ringbox{position:relative;width:216px;height:216px;margin:0 auto;cursor:pointer}
+.ringbox .ring{position:absolute;inset:0;width:100%;height:100%}
+.ring circle{fill:none;stroke-width:12;stroke-linecap:round}
+.ring .trk{stroke:rgba(255,255,255,.22)}
+.ring .val{stroke:#fff;transition:stroke-dasharray .4s}
+.ring .val.over{stroke:#FFC861}
+.ringbox .rin{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 26px}
+.ringbox .hi{margin-top:0;font-size:14px}
+.ringbox .big{font-size:32px;margin:2px 0;white-space:nowrap}
+.ringbox .sub{font-size:12px}
+.pacepill{margin-top:12px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:999px;padding:7px 14px;font-size:13.5px;font-weight:600;cursor:pointer}
+.pacepill.quiet{display:inline-block;cursor:default;background:none;border-color:transparent;opacity:.8;font-weight:500}
+.pacepill.over{background:rgba(255,200,97,.22);border-color:#FFC861}
+.needline{display:flex;align-items:center;gap:12px;padding:14px 16px;cursor:pointer;border:1.5px solid #F3C063;background:var(--warn-soft)}
+.hero + .needline, .hero ~ .needline{margin-top:14px}
+.needline .ic{flex:none;width:36px;height:36px;border-radius:50%;background:var(--warn);color:#fff;display:flex;align-items:center;justify-content:center}
+.needline .ic svg.i{width:20px;height:20px}
+.needline .t{flex:1;font-weight:700;font-size:15.5px}
+.needline .go{color:var(--warn-ink);font-weight:700;display:flex;align-items:center;gap:2px;font-size:14px}
+.needline .go svg.i{width:18px;height:18px}
+.needcard .nurow{display:flex;align-items:center;gap:10px;font-weight:700;font-size:15.5px;margin-bottom:4px}
+.needcard .nurow span{flex:1}
+.cntpill{display:inline-block;min-width:22px;padding:0 7px;border-radius:11px;background:var(--warn);color:#fff;font-size:13px;text-align:center}
+.list.inbox .it{align-items:flex-start}
+.list.inbox .t{font-size:14.5px;line-height:1.6}
+.dotw{flex:none;width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:9px}
+.wkmini{cursor:pointer;padding-bottom:12px}
+.wkmini .wkh{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.wkmini .wkh .soft{color:var(--ink-2);font-size:15px}
+.wkmini .wkh .sp{flex:1}
+.wkmini .wkh .chev{color:var(--pri)}
+.linkcard{padding-top:0;padding-bottom:0}
+.linkcard .linkrow{margin:0 -18px;border-top:0}
+.linkcard .linkrow + .linkrow{border-top:1px solid var(--line)}
+.card.linkrow{margin:0 0 var(--gap);border-top:0;padding:16px 18px}
 </style>
 </head>
 <body>
@@ -402,10 +446,10 @@ tr[data-action]:active td{background:var(--pri-soft)}
 <button class="fab" id="fab" data-action="go" data-view="add" aria-label="إضافة"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
 <nav class="nav" id="nav">
   <button data-action="go" data-view="home"><svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>الرئيسية</span></button>
-  <button data-action="go" data-view="spend"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg><span>صرفياتك</span></button>
   <button data-action="go" data-view="txs"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>العمليات</span></button>
+  <button data-action="go" data-view="spend"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg><span>صرفياتك</span></button>
   <button data-action="go" data-view="accounts"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg><span>الحسابات</span></button>
-  <button data-action="go" data-view="more"><svg viewBox="0 0 24 24"><circle cx="7" cy="7" r="2.3"/><circle cx="17" cy="7" r="2.3"/><circle cx="7" cy="17" r="2.3"/><circle cx="17" cy="17" r="2.3"/></svg><span>المزيد</span></button>
+  <button data-action="go" data-view="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg><span>أنا</span></button>
 </nav>
 <div id="sheet"></div>
 <div id="sheet2"></div>
