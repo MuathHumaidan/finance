@@ -969,19 +969,23 @@ function uncShopGroups() {
   st.all('transactions').forEach(t => {
     if (t.transactionType === 'Refund' || E.isIgnored(st, t, 'category') || !matchKind(t, 'uncategorized')) return;
     if (!t.merchantId) { loose++; return; }
-    const o = g.get(t.merchantId) || { id: t.merchantId, n: 0, sum: 0, tx: t }; o.n++; o.sum += t.grossAmount || 0; if ((t.transactionDate || '') > (o.tx.transactionDate || '')) o.tx = t; g.set(t.merchantId, o);
+    const o = g.get(t.merchantId) || { id: t.merchantId, n: 0, sum: 0, tx: t, txs: [] }; o.n++; o.sum += t.grossAmount || 0; o.txs.push(t); if ((t.transactionDate || '') > (o.tx.transactionDate || '')) o.tx = t; g.set(t.merchantId, o);
   });
   return { list: Array.from(g.values()).sort((a, b) => b.n - a.n || b.sum - a.sum), loose };
 }
 function vUncShops() {
   const st = store(), G = uncShopGroups();
-  let h = `<div class="card"><p class="small muted" style="margin:0 0 8px">كل محل مرة وحدة: تختار تصنيفه وتتصنف كل عملياته، السابقة والجاية (ما عدا اللي صنفتها لعملية وحدة).</p>`;
+  let h = `<div class="card"><p class="small muted" style="margin:0 0 8px">كل محل مرة وحدة: تختار تصنيفه وتتصنف كل عملياته، السابقة والجاية (ما عدا اللي صنفتها لعملية وحدة). ما عرفت المحل؟ اضغط اسمه تشوف عملياته.</p>`;
   if (!G.list.length) h += `<div class="empty">ما فيه محلات عملياتها بدون تصنيف 👌</div>`;
   h += G.list.map(o => {
     const m = st.get('merchants', o.id); if (!m) return '';
     let sg = null; try { sg = E.nameSuggestion(st, o.tx); } catch (e) { sg = null; }
-    return `<div class="tx uncshop"><div class="m" data-action="uncShopPick" data-id="${o.id}"><div class="t"><bdi>${esc(E.merchantName(m))}</bdi></div><div class="s">${cnt(o.n, 'op')} · ${fmt(E.round2(o.sum))}</div></div>
-      <div class="a">${sg ? `<button class="btn sm p" data-action="uncShopSet" data-id="${o.id}" data-c="${esc(sg)}">${esc(E.catName(st, sg))}</button>` : ''}<button class="btn sm" data-action="uncShopPick" data-id="${o.id}">${sg ? 'غيره' : 'صنّف'}</button></div></div>`;
+    // 1.9.3: ضغطة على المحل تفتح عملياته (متى وكم ومن أي بطاقة) عشان تعرفه قبل ما تصنّفه، وكل عملية تفتح تفاصيلها
+    const open = S.uncOpen && S.uncOpen.has(o.id);
+    const list = open ? o.txs.slice().sort(sortTx) : [];
+    return `<div class="uncwrap ${open ? 'on' : ''}"><div class="tx uncshop"><div class="m" data-action="uncShopToggle" data-id="${o.id}"><div class="t"><bdi>${esc(E.merchantName(m))}</bdi> <span class="chev2">${open ? '▴' : '▾'}</span></div><div class="s">${cnt(o.n, 'op')} · ${fmt(E.round2(o.sum))}${o.tx.transactionDate ? ` · آخرها ${fdate(o.tx.transactionDate)}` : ''}</div></div>
+      <div class="a">${sg ? `<button class="btn sm p" data-action="uncShopSet" data-id="${o.id}" data-c="${esc(sg)}">${esc(E.catName(st, sg))}</button>` : ''}<button class="btn sm" data-action="uncShopPick" data-id="${o.id}">${sg ? 'غيره' : 'صنّف'}</button></div></div>
+      ${open ? `<div class="unclist">${list.slice(0, 30).map(t => { const ins = insOf(t), acc = accOf(t.accountId); return `<div class="tx" data-action="openTx" data-id="${t.id}"><div class="m"><div class="t">${fdate(t.transactionDate, true)}${t.time ? ` · ${ftime(t.time)}` : ''}</div><div class="s">${esc(ins ? ins.label : acc ? acc.name : '')}${t.cityId ? ` · 📍 ${esc(cityName(t.cityId))}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</div></div><div class="a">${money(t.grossAmount)}</div></div>`; }).join('')}${list.length > 30 ? `<div class="small muted" style="padding:6px 4px">و${list.length - 30} غيرها</div>` : ''}${(() => { const raw = ((list[0] && list[0].sourceLinks) || [])[0]; return raw && raw.rawDescription ? `<div class="small muted" style="margin:6px 4px 0">نص آخر رسالة:</div><div class="raw">${rawHtml(raw.rawDescription)}</div>` : ''; })()}</div>` : ''}</div>`;
   }).join('');
   if (G.loose) h += `<div class="linkrow" data-action="needGo" data-k="uncategorized">${ico('list')}<span>و${cnt(G.loose, 'op')} بدون محل: صنّفها وحدة وحدة</span><span class="sp"></span>${ico('chevL', 'chev')}</div>`;
   return h + `</div>`;
@@ -1538,7 +1542,7 @@ function vMethods() {
   <h3 id="m-txs">صفحة العمليات (1.7.0)</h3><ul>
   <li><b>نافذة العملية (1.8.3)</b>: الإغلاق (×) و«حفظ» في رأس النافذة، والرأس ثابت فوق وأنت نازل. تحت باقي «لا تحسبها في الصرف» و«حذف». في نافذة العمليات الجديدة من الرسائل الرأس ثابت كمان، وأزرار «تم» تحت مثل ما هي.</li>
   <li><b>صف النوع</b>: «الكل | إنفاق | دخل | تحويلات | سلف». «إنفاق» = كل اللي ينحسب صرف. «تحويلات» = التحويل بين حساباتك وسداد البطاقات والإيداع النقدي. «سلف» = السلفة اللي عطيتها وسدادها لك (ما تنحسب صرف ولا دخل).</li>
-  <li><b>يحتاج منك</b>: يظهر بس إذا فيه شي، بعدد العمليات. <b>(1.9.2)</b> المدينة اختيارية: «بدون مدينة (اختياري)» يطلع فلتر تحته بس ما ينعد في الرقم، ولا يوقف الاعتماد التلقائي. ولما تختار «بدون تصنيف» يطلع «أسرع: صنّف حسب المحل»: المحلات مرتبة بعدد عملياتها، وضغطة على المحل تصنّف كل عملياته (السابقة والجاية، ما عدا اللي صنفتها لعملية وحدة)، ومعها اقتراح من اسمه لو واضح. تحته (لما تضغطه) الأنواع اللي فيها عدد بس: بدون تصنيف، بدون مدينة، تحويلات لأشخاص ما صنفتها، نوعها غير معروف، ما راجعتها، أي محل؟، مالك البطاقة غير محدد، سداد بطاقة غير مطابق، سداد بطاقة: ينحسب؟ (1.8.2: سداد ما قررت لبطاقته). الأعداد حسب الفترة والفلاتر المعروضة، والمتجاهل بفترة ما ينعد.</li>
+  <li><b>يحتاج منك</b>: يظهر بس إذا فيه شي، بعدد العمليات. <b>(1.9.2)</b> المدينة اختيارية: «بدون مدينة (اختياري)» يطلع فلتر تحته بس ما ينعد في الرقم، ولا يوقف الاعتماد التلقائي. ولما تختار «بدون تصنيف» يطلع «أسرع: صنّف حسب المحل»: المحلات مرتبة بعدد عملياتها (1.9.3: ضغطة على اسم المحل تفتح عملياته بتاريخها ووقتها وبطاقتها ومبلغها، ونص آخر رسالة منه، عشان تعرفه؛ وكل عملية تفتح تفاصيلها)، وضغطة على المحل تصنّف كل عملياته (السابقة والجاية، ما عدا اللي صنفتها لعملية وحدة)، ومعها اقتراح من اسمه لو واضح. تحته (لما تضغطه) الأنواع اللي فيها عدد بس: بدون تصنيف، بدون مدينة، تحويلات لأشخاص ما صنفتها، نوعها غير معروف، ما راجعتها، أي محل؟، مالك البطاقة غير محدد، سداد بطاقة غير مطابق، سداد بطاقة: ينحسب؟ (1.8.2: سداد ما قررت لبطاقته). الأعداد حسب الفترة والفلاتر المعروضة، والمتجاهل بفترة ما ينعد.</li>
   <li><b>الفلاتر</b> (أيقونة القمع): نوع العملية (أكثر من نوع)، التصنيف (رئيسي أو فرعي) «حسب الفواتير» = نفس رقم «صرفياتك»، أو «حسب المنتجات» = كل فاتورة فيها أغراض من التصنيف (والغير مفصّل) وجنبها مبلغ الأغراض بس، نفس رقم «المنتجات». والمدينة والمجموعة والحساب والبطاقة وطريقة الدفع والمصدر. كل فلتر شغال فقاعة عليها × تشيله لحاله.</li>
   <li><b>الجزء من العملية</b>: لما الفلتر يخص جزء منها (مثل جزء سحب نقدي أو أغراض)، المبلغ يطلع «200 من 500»، ومجموع القائمة = رقم التصنيف.</li>
   <li><b>التحديد</b>: ضغطة مطوّلة على عملية، أو «تحديد» في سطر العدد. الأزرار: تصنيف، النوع، تكرار/ضرورة، ملاحظة، <b>تجاهل الموقع (1.8.0)</b>، حذف. «تجاهل الموقع» يمس اللي ينطلب لها مدينة بس (مشتريات، سحب، مصروف نقدي)، واللي لها مدينة تنشال مدينتها بعد تأكيد بعددها.</li>
@@ -2862,6 +2866,7 @@ const A = {
   },
   editInstrument: (el, ev) => { if (ev) ev.preventDefault(); sheetInstrument(el.dataset.id); },
   fmtAccClear: async (el) => { const st = store(), t = st.get('templates', el.dataset.id); if (!t) return; delete t.accountId; t.updatedAt = new Date().toISOString(); st.put('templates', t); st.touch(); await persist('شيل حساب الصيغة'); sheetFormat(t.id); toast('رجعت تسألك عن الحساب لرسائل هالصيغة'); },
+  uncShopToggle: (el) => { const id = el.dataset.id; S.uncOpen = S.uncOpen || new Set(); if (S.uncOpen.has(id)) S.uncOpen.delete(id); else S.uncOpen.add(id); render(); },
   uncShopPick: async (el) => {
     const id = el.dataset.id, st = store(), m = st.get('merchants', id); if (!m) return;
     const r = await pickCategory({ cat: null, sub: null }, { allowNone: false }); if (!r || !r.cat) return;
