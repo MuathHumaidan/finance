@@ -275,7 +275,7 @@ function badges(tx, list) {
   if (tx.transactionType === 'Payment' && S.refunds) { const rf = S.refunds.get(tx.id); if (rf) b.push(`<span class="b g">${rf >= tx.principalAmount - 0.004 ? 'مسترجعة' : 'مسترجعة جزئيًا'}</span>`); }
   { const a = accOf(tx.accountId); if (a && a.autoCreated && ins && ins.instrumentOwner === 'unknown') b.push(`<span class="b w">بطاقة جديدة</span>`); }
   if (tx.transactionType === 'InternalTransfer' && tx.transferSubtype !== 'round_up' && tx.transferLinkStatus === 'one_sided') b.push(`<span class="b n">غير مكتمل الربط</span>`);
-  if (tx.transactionType === 'CreditCardPayment') b.push(tx.cardPaymentStatus === 'matched' ? `<span class="b g">مطابق</span>` : `<span class="b w">${tx.targetCardLast4 ? 'غير مطابق' : 'البطاقة غير معروفة'}</span>`);
+  if (tx.transactionType === 'CreditCardPayment') b.push(tx.cardPaymentStatus === 'matched' ? `<span class="b g">مطابق</span>` : `<span class="b ${cardNeedsYou(tx) ? 'w' : 'n'}">${tx.targetCardLast4 ? 'غير مطابق' : 'البطاقة غير معروفة'}</span>`); // 1.9.5: برتقالي بس إذا كشف البطاقة يغطيه
   const fee = E.feeOf(tx); if (fee) b.push(`<span class="b n">رسوم ${fmt(fee)}</span>`);
   if ((tx.sourceLinks || []).length > 1) b.push(`<span class="b g">${tx.sourceLinks.length} مصادر</span>`);
   if ((tx.sourceLinks || []).some(s => s.sourceType === 'manual')) b.push(`<span class="b n">يدوي</span>`);
@@ -309,6 +309,16 @@ function txRow(tx, withDate) {
 }
 const sortTx = (a, b) => ((b.transactionDate || '') + (b.time || '')).localeCompare((a.transactionDate || '') + (a.time || ''));
 const isCardUnmatched = (t) => t.transactionType === 'CreditCardPayment' && !t.cardPaymentByUser && t.cardPaymentStatus !== 'matched' && !(t.transferLinkStatus === 'linked');
+// 1.9.5: الطرف الثاني للسداد (المبلغ داخل على البطاقة) يجي من كشف البطاقة بس، ورسالة «تم السداد» هي الطرف الطالع نفسه.
+// فالسداد غير المطابق يحتاجك بس إذا رفعت كشف لنفس البطاقة يغطي تاريخه (ومعه 3 أيام) وما لقينا فيه نفس المبلغ
+function cardStmtCovers(t) {
+  const st = store(), d = t.transactionDate || t.postingDate; if (!d) return false;
+  const card = t.targetCardId ? st.get('accounts', t.targetCardId) : t.targetCardLast4 ? st.all('accounts').find(a => a.type === 'credit_card' && a.last4 === t.targetCardLast4) : null;
+  if (!card) return false;
+  const to = E.addDays(d, 3);
+  return st.all('imports').some(i => i.accountId === card.id && i.sourceType !== 'sms' && i.startDate && i.endDate && i.startDate <= d && i.endDate >= to);
+}
+const cardNeedsYou = (t) => isCardUnmatched(t) && cardStmtCovers(t);
 const isRoundUpUnknown = (t) => t.transferSubtype === 'round_up' && t.classificationStatus === 'unclassified';
 function catOptions(selected, includeNone) {
   const cats = store().all('categories').filter(c => !c.parentId).sort((a, b) => a.order - b.order);
@@ -427,7 +437,7 @@ async function boot() {
     $('main').innerHTML = `<div class="card"><h2>تعذر فتح قاعدة البيانات</h2><p>${esc(e && e.message ? e.message : e)}</p><p class="muted">إذا كنت في وضع التصفح الخاص، افتح التطبيق في وضع عادي.</p></div>`;
     return;
   }
-  registerSW();
+  registerSW(); watchOneMain(); // 1.9.5: زر أزرق واحد في كل شاشة
   markReady();
   const initial = (location.hash || '').replace('#', '');
   if (['home', 'spend', 'txs', 'add', 'accounts', 'more', 'reviewc', 'messages'].includes(initial)) S.view = initial;
@@ -610,7 +620,7 @@ function needItems(R) {
   if (unc && unc.amount) items.push(`صرف بدون تصنيف هذي الدورة (${fmt(unc.amount)}). <a data-action="go" data-view="uncshops">صنّفها حسب المحل</a>`);
   const ru = st.all('transactions').filter(isRoundUpUnknown).length;
   if (ru) items.push(`وجهة التقريب غير محددة (${cnt(ru, 'op')}). <a data-action="setRoundUp">حددها</a>`);
-  st.all('instruments').filter(i => i.instrumentOwner === 'unknown').forEach(i => items.push(`«${esc(i.label)}» حقك؟ <span class="qa"><button class="btn sm p" data-action="insMine" data-id="${i.id}">إيه حقي</button><button class="btn sm" data-action="editInstrument" data-id="${i.id}">لا</button></span>`));
+  st.all('instruments').filter(i => i.instrumentOwner === 'unknown').forEach(i => items.push(`«${esc(i.label)}» حقك؟ <span class="qa"><button class="btn sm" data-action="insMine" data-id="${i.id}">إيه حقي</button><button class="btn sm" data-action="editInstrument" data-id="${i.id}">لا</button></span>`));
   st.all('accounts').filter(a => a.type === 'unknown' && !a.autoCreated).forEach(a => items.push(`نوع «${esc(a.name)}» غير محدد. <a data-action="editAccount" data-id="${a.id}">حدده</a>`));
   st.all('imports').filter(i => i.balanceValidated === false).forEach(i => items.push(`كشف «${esc(i.filename)}» يحتاج مراجعة: الرصيد ما تطابق.`));
   const sc = E.shopChoiceTxs(st).length;
@@ -927,7 +937,7 @@ function needsOf(t) {
   if (t.needsReview) out.push('review');
   if (t.shopChoicePending) out.push('shop');
   { const i = insOf(t); if (i && i.instrumentOwner === 'unknown' && E.spendEffect(t) !== 0) out.push('owner'); }
-  if (isCardUnmatched(t)) out.push('cardUnmatched');
+  if (cardNeedsYou(t)) out.push('cardUnmatched'); // 1.9.5: بس إذا كشف البطاقة يغطي تاريخه
   if (t.cardPaySrc === 'ask' && E.cardPayAsking(st, t)) out.push('cardAsk'); // 1.8.2: سداد بطاقة ما قررت لها (محسوب لين تقرر)
   return out;
 }
@@ -1053,7 +1063,7 @@ function vUncShops() {
     const open = S.uncOpen && S.uncOpen.has(o.id);
     const list = open ? o.txs.slice().sort(sortTx) : [];
     return `<div class="uncwrap ${open ? 'on' : ''}"><div class="tx uncshop"><div class="m" data-action="uncShopToggle" data-id="${o.id}"><div class="t"><bdi>${esc(E.merchantName(m))}</bdi> <span class="chev2">${open ? '▴' : '▾'}</span></div><div class="s">${cnt(o.n, 'op')} · ${fmt(E.round2(o.sum))}${o.tx.transactionDate ? ` · آخرها ${fdate(o.tx.transactionDate)}` : ''}</div></div>
-      <div class="a">${sg ? `<button class="btn sm p" data-action="uncShopSet" data-id="${o.id}" data-c="${esc(sg)}">${esc(E.catName(st, sg))}</button>` : ''}<button class="btn sm" data-action="uncShopPick" data-id="${o.id}">${sg ? 'غيره' : 'صنّف'}</button></div></div>
+      <div class="a">${sg ? `<button class="btn sm" data-action="uncShopSet" data-id="${o.id}" data-c="${esc(sg)}">${esc(E.catName(st, sg))}</button>` : ''}<button class="btn sm" data-action="uncShopPick" data-id="${o.id}">${sg ? 'غيره' : 'صنّف'}</button></div></div>
       ${open ? `<div class="unclist">${list.slice(0, 30).map(t => { const ins = insOf(t), acc = accOf(t.accountId); return `<div class="tx" data-action="openTx" data-id="${t.id}"><div class="m"><div class="t">${fdate(t.transactionDate, true)}${t.time ? ` · ${ftime(t.time)}` : ''}</div><div class="s">${esc(ins ? ins.label : acc ? acc.name : '')}${t.cityId ? ` · 📍 ${esc(cityName(t.cityId))}` : ''}${t.note ? ` · ${esc(t.note)}` : ''}</div></div><div class="a">${money(t.grossAmount)}</div></div>`; }).join('')}${list.length > 30 ? `<div class="small muted" style="padding:6px 4px">و${list.length - 30} غيرها</div>` : ''}${(() => { const raw = ((list[0] && list[0].sourceLinks) || [])[0]; return raw && raw.rawDescription ? `<div class="small muted" style="margin:6px 4px 0">نص آخر رسالة:</div><div class="raw">${rawHtml(raw.rawDescription)}</div>` : ''; })()}</div>` : ''}</div>`;
   }).join('');
   if (G.loose) h += `<div class="linkrow" data-action="needGo" data-k="uncategorized">${ico('list')}<span>و${cnt(G.loose, 'op')} بدون محل: صنّفها وحدة وحدة</span><span class="sp"></span>${ico('chevL', 'chev')}</div>`;
@@ -1520,7 +1530,7 @@ function vMethods() {
   <li><b>حذف الحساب</b>: يطلع بس للحساب اللي ما عليه ولا عملية، ولا عملية تنتظر قرارك في «المراجعة» عليه، ولا مربوط فيه تحويل بين حساباتك، ولا كشوف مستوردة له، ولا قالب كشف، ولا قاعدة، ولا التزام متكرر مؤكد، ولا هو وجهة التقريب. ينحذف هو وأدوات الدفع اللي تتبعه وأرصدته المحفوظة. عملياته اللي في «المحذوفة» تنتقل لـ«بدون حساب» وتقدر ترجّعها. الحساب اللي انضاف تلقائي من رسالة (و«بدون حساب») ينحذف لحاله لما يفضى تمامًا بالنقل أو الدمج. لو له عمليات في «المحذوفة» يبقى (عشان لو رفعت كشف فيه وحدة منها يعرف إنك حذفتها قبل)، وتحذفه بيدك. المحفظة النقدية ما تنحذف.</li>
   <li><b>تعديل الصيغة والحساب</b>: لو عدّلت صيغة وتغيّر فيها الحساب (مثل شلت «آخر 4 للحساب»)، والعملية على حساب انضاف تلقائي من الرقم، أو على حساب رقمه صار «حساب المستفيد/المرسل»، أو الرقم الجديد يودّي لحساب ثاني، الرسائل السابقة تطلع في «الرسائل السابقة» ومكتوب «الحساب»: الحساب الجديد من الرسالة، أو لو الرسالة ما فيها رقم حسابك تختار حساب كل وحدة من «أختار بيدي» (اختيار الحساب يحدد الرسالة، واللي ما تختار لها تصير «بدون حساب»، واختيارك ينحفظ على الرسالة). «على الكل» و«من تاريخ» يحطون هذي الرسائل «بدون حساب»، والنافذة تنبهك قبل. العملية اللي انحفظت على حسابك الحقيقي بدون رقم في الرسالة (مثل الراتب لما عندك حساب جاري واحد) ما تتغير من الصيغة، حتى لو أضفت حسابات بعدين. لو في الحساب الجديد سطر يشبهها بدليل قوي (حاسم أو 90+) تندمج مثل الكشف، وإلا تطلع «يمكن نفس العملية» في «المراجعة» وتقرر.</li></ul>
   <h3 id="m-kind">نوع التحويل الطالع</h3><p>على كل تحويل طالع (أو عملية خارجة نوعها غير معروف) ثلاث أزرار: «صرف»، «بين حساباتي»، «سداد بطاقة». إذا للتحويل رقم حساب معروف، الاختيار ينحفظ على بصمة رقم الحساب (مو على الاسم) ويتطبق على تحويلاته السابقة والجاية، ما عدا اللي غيرت نوعها أو صنفتها بنفسك لعملية وحدة. «بين حساباتي» يضيف الحساب لحساباتك. «بين حساباتي» و«سداد بطاقة» ما ينحسبون صرف. <b>(1.8.2)</b> سداد البطاقة المقروء من رسالة أو كشف (الطرف الطالع من حسابك) ما تطلع عليه هالأزرار؛ له خياره (تحت). والتحويل اللي تعلّمه «سداد بطاقة» من هنا يبقى على اختيارك هذا.</p>
-  <h3 id="m-cardpay">سداد البطاقة الائتمانية: ينحسب صرف أو لا (1.8.2)</h3><p>سداد البطاقة (الطرف الطالع من حسابك) له حالتين: <b>ما ينحسب</b> (نوعه «سداد بطاقة»: مشتريات البطاقة تجي للتطبيق وانحسبت وقت الشراء، فلو انحسب السداد ينحسب نفس المبلغ مرتين)، أو <b>ينحسب</b> (نوعه «دفع»: مشتريات البطاقة ما تجي للتطبيق، فالسداد نفسه هو الصرف، تحت تصنيفه). اللي يتغير نوع العملية بس؛ مبلغها وتاريخها وحسابها ما يتغيرون.</p><ul>
+  <h3 id="m-cardpay">سداد البطاقة الائتمانية: ينحسب صرف أو لا (1.8.2)</h3><p>سداد البطاقة (الطرف الطالع من حسابك) له حالتين: <b>ما ينحسب</b> (نوعه «سداد بطاقة»: مشتريات البطاقة تجي للتطبيق وانحسبت وقت الشراء، فلو انحسب السداد ينحسب نفس المبلغ مرتين)، أو <b>ينحسب</b> (نوعه «دفع»: مشتريات البطاقة ما تجي للتطبيق، فالسداد نفسه هو الصرف، تحت تصنيفه). اللي يتغير نوع العملية بس؛ مبلغها وتاريخها وحسابها ما يتغيرون.</p><p><b>المطابقة (1.9.5)</b>: السداد «مطابق» إذا لقينا طرفه الثاني: نفس المبلغ بالضبط داخل على نفس البطاقة خلال 3 أيام. المطابقة ما تقارن مشترياتك بالسداد، فالسداد التراكمي يطابق عادي. الطرف الداخل يجي من <b>كشف البطاقة</b> بس، ورسالة «تم السداد» هي الطرف الطالع نفسه. عشان كذا السداد غير المطابق ينعد في «يحتاج منك» (ويطلع برتقالي) بس إذا رفعت كشف لنفس البطاقة يغطي تاريخ السداد و3 أيام بعده، وما لقينا فيه نفس المبلغ. غير كذا يطلع «غير مطابق» رمادي، ويبقى في فلتر «سداد بطاقة غير مطابق». المطابقة ما تغيّر أي رقم: السداد ينحسب أو لا حسب خيار البطاقة.</p><ul>
   <li><b>الخيار على البطاقة</b>: ينحفظ على آخر 4 أرقام منها، في «الحسابات» ← «بطاقات تسددها»: «ما ينحسب صرف»، «ينحسب صرف»، أو «يسألك مع كل سداد». البطاقات هناك: بطاقاتك الائتمانية المسجلة في «الحسابات»، وأي رقم بطاقة جا في سداد (رسالة أو كشف) حتى لو البطاقة مو مسجلة، وأي رقم حفظت له خيار أو تصنيف من قبل. السدادات اللي ما فيها رقم البطاقة (مثل «تسوية بطاقة» في كشف الحساب) لها خيار واحد مشترك.</li>
   <li><b>سداد جديد لبطاقة ما قررت لها</b>: ينحسب صرف لين تقرر، ويطلع فوقه السؤال بأربع خيارات: «لا تحسبه» أو «احسبه صرف»، وكل واحد «دايم لهالبطاقة» أو «هالمرة بس». «دايم» يحفظ الخيار للبطاقة، ويمشي على سداداتها اللي ما زالت تنتظر قرارك وعلى الجديدة بدون سؤال. «هالمرة بس» لهذا السداد، والسداد الجاي يسألك. تحت السؤال معلومة: كم عملية شراء على نفس رقم البطاقة لقاها في التطبيق (معلومة تساعدك، والتطبيق ما يقرر عنك). السداد من رسالة يطلع «ما راجعتها» مثل أي عملية جديدة من الرسائل. السداد من كشف ما ينعلّم «ما راجعتها» (مثل باقي عمليات الكشف). وكل سداد ما قررت له عليه شارة «سداد بطاقة: ينحسب؟»، وتلقاه في «العمليات» ← «يحتاج منك»، وفي «المراجعة» تحت «بيانات تحتاج قرارك»، ومعاينة الاستيراد ورسالة «تم الاستيراد» تذكر عدده.</li>
   <li><b>العملية الموجودة ما تتغير إلا بقرارك</b>: خيار البطاقة يمشي لحاله على السداد الجديد وقت حفظه، وعلى السداد اللي ما زال ينتظر قرارك. أي سداد ثاني موجود ما يغيّر خيار البطاقة حالته ولا تصنيفه إلا بجوابك (السؤال، أو «طبّق على السابقة»)، حتى لو انعادت قراءة رسالته أو تغيّر خيار البطاقة بعدين. القواعد شي ثاني: القاعدة المفعّلة تنطبق من جديد على العملية لما تنعاد قراءة رسالتها (تعديل صيغة أو كلمات)، مثل أي عملية، إلا اللي اخترت لها بنفسك.</li>
@@ -1532,7 +1542,7 @@ function vMethods() {
   <li><b>الأرقام</b>: السداد اللي ما ينحسب يطلع في «مبالغ غير محسوبة» تحت «سداد البطاقات الائتمانية»، وفي «العمليات» تحت «تحويلات» ونوع «سداد بطاقة». السداد المحسوب صرف عادي في كل الأرقام (صرفياتك، التصنيفات، الحدود، التوقع)، وفي «العمليات» تحت «إنفاق» ونوع «شراء». في الحالتين، لو البطاقة مسجلة ورقمها مكتوب في السداد: السداد ينقص المستحق عليها في «السيولة»، وينربط بطرفه الداخل في كشف البطاقة لو الكشف مستورد (فالطرف الداخل ما يطلع لحاله في «مبالغ غير محسوبة»). هذا للسداد من 1.8.2 وطالع واللي قررت فيه؛ السداد القديم المحسوب صرف يبقى مثل قبل (ما ينقص المستحق وما ينربط) لين تقرر فيه.</li></ul>
   <h3 id="m-exclude">«لا تحسبها في الصرف» والحذف</h3><ul>
   <li><b>لا تحسبها في الصرف</b>: العملية تبقى ظاهرة بعلامة، وما تدخل الإنفاق ولا التصنيفات ولا الحدود. ترجعها بزر «احسبها في الصرف».</li>
-  <li><b>الحذف</b>: العملية (من أي مصدر) تنتقل لـ«المحذوفة»: ما تظهر ولا تنحسب في أي رقم. ترجعها من «المحذوفة» (آخر صفحة العمليات) أو بزر التراجع. لو جات نفس العملية مرة ثانية (كشف أو رسالة، بنفس قواعد الدمج التلقائي: دليل حاسم أو 90+ أو استثناء كشف البطاقة)، ما ترجع تلقائيًا: الاستيراد يعرضها تحت «عمليات حذفتها قبل» والرسالة تروح المراجعة، ويسألك «رجّعها» أو «خلها محذوفة».</li></ul>
+  <li><b>الحذف</b>: العملية (من أي مصدر) تنتقل لـ«المحذوفة»: ما تظهر ولا تنحسب في أي رقم. ترجعها من «المحذوفة» (آخر صفحة العمليات) أو بـ«تراجع» في الرسالة اللي تطلع تحت. لو جات نفس العملية مرة ثانية (كشف أو رسالة، بنفس قواعد الدمج التلقائي: دليل حاسم أو 90+ أو استثناء كشف البطاقة)، ما ترجع تلقائيًا: الاستيراد يعرضها تحت «عمليات حذفتها قبل» والرسالة تروح المراجعة، ويسألك «رجّعها» أو «خلها محذوفة».</li></ul>
   <h3 id="m-refund">الاسترداد</h3><p>يُعرف من الرسالة إذا فيها «استرداد» أو «مسترد» أو «إرجاع» أو «عكس عملية» (أو refund / reversal). المبلغ الداخل لكشف البطاقة وهو مو سداد يطلع «نوعه غير معروف» وتختار أنت «استرداد». والربط بالشراء الأصلي يقترح عليك: نفس التاجر (نفس السجل بالضبط)، بتاريخ قبل الاسترداد أو في يومه، ومبلغه مساوي أو أكبر؛ نفس المبلغ بالضبط أول. إذا ربطته، ينخصم من دورة الشراء وتصنيفه (كأن الشراء انلغى أو نقص)، والشراء ياخذ علامة «مسترجعة» أو «مسترجعة جزئيًا». إذا الشراء مسترجع كامل قبل أو معلّم «لا تحسبها في الصرف» يطلع لك تنبيه قبل الربط، والاسترداد المربوط بشراء مستبعد أو محذوف ما ينخصم (لين ترجع الشراء أو تفك الربط). بدون ربط ينخصم من دورته هو.</p>
   <h3 id="m-cash">السحب النقدي</h3><p>السحب صرف مباشر تحت «سحب نقدي». تفتحه وتقسمه أجزاء بتصنيفاتها («وش سويت فيه؟»)، والمجموع ما يتغير؛ الباقي يبقى تحت تصنيف السحب. المصروف النقدي اللي تسجله يدويًا يسألك: من سحب نقدي؟ إذا نعم يصير جزء من السحب (ما ينحسب مرتين)، وإذا لا يصير صرف مباشر. الأجزاء على تاريخ السحب ودورته، وما تتجاوز أصله: لو نقص الأصل بعدين (مثل لما يفصل الكشف الرسوم) تنحسب الأجزاء لين الأصل بس ويطلع لك تنبيه تعدلها. رصيد النقد = السحوبات − الأجزاء − المصاريف النقدية. «تسوية النقد» انشالت لأنها مع هذي القاعدة تحسب الصرف مرتين؛ والمصاريف النقدية اليدوية اللي قبل التحديث تطلع في المراجعة عشان تنقلها لسحبها أو تخليها صرف مباشر.</p>
   <h3 id="m-cc">بطاقة الإنماء الائتمانية</h3><p>الرصيد الختامي = الرصيد السابق (باتجاهه) + المشتريات + الرسوم − المدفوعات − الاستردادات. الملف يكتب الرصيد السابق بدون إشارة، فيُحسب بالاتجاهين ويُعتمد اللي يطابق «كامل المبلغ المستحق» و«الحد − المتاح» معًا؛ وإذا ما اتضح يسألك التطبيق.</p>
@@ -1617,7 +1627,7 @@ function vMethods() {
   <li><b>التنقل</b>: في نافذة العملية تسحب يمين أو يسار للعملية اللي بعدها أو قبلها بنفس ترتيب القائمة اللي فتحتها منها (من اليسار لليمين = اللي تحتها). في «عملية جديدة» التنقل ما يعلّمها «راجعتها». لو فيها أغراض ما انحفظت يسألك قبل. سحب النافذة لتحت من فوقها يسكّرها (نفس ✕). في «صرفياتك» تسحب بين الأيام (وبين الأشهر في «سنوي») وتعبر للأسبوع أو الدورة أو السنة المجاورة؛ بدون يوم مختار تتنقل الفترة كلها. ما يروح لأيام جاية.</li></ul>
   <h3 id="m-future">التاريخ في المستقبل (1.7.0)</h3><p>الإدخال اليدوي ما يقبل تاريخ بعد اليوم («التاريخ في المستقبل»). في استيراد الكشف، السطر اللي تاريخه بعد اليوم يطلع «تاريخ في المستقبل» في مراجعة الاستيراد وما ينحفظ إلا إذا اخترت «التاريخ صحيح، احفظها».</p>
   ${methods150()}
-  <h3 id="m-more">«أنا» و«الأسئلة الشائعة» (1.8.0)</h3><p>صفحة «أنا» نفس الصفحات، كل وحدة بضغطة، تحت خمس عناوين: <b>يحتاج منك</b> (المراجعة، التنبيهات)، <b>تحليلك</b> (التحليل والتخطيط، الدخل، المتاجر والمنتجات (1.8.5)، التقرير، حدود الصرف، مبالغ غير محسوبة في الصرفيات)، <b>رسائل البنك</b> (الرسائل البنكية، الصيغ، البنوك، كلمات قراءة الرسائل)، <b>تنظيم بياناتك</b> (المحلات، المستفيدون، التصنيفات، القواعد، الفترات)، <b>التطبيق</b> (الإعدادات، استيراد وتصدير الملفات، سجل التعديلات، طريقة الحساب، الأسئلة الشائعة). <b>(1.8.7)</b> «النسخ الاحتياطي» صار اسمها «استيراد وتصدير الملفات» وفيها كل شي يخص الملفات (التفصيل في «استيراد وتصدير الملفات» تحت)، و«سجل الاستيراد» انتقل لها. «التنبيهات» انشالت من داخل «التحليل والتخطيط» (باقية في 🔔 «يحتاج منك» بالرئيسية).</p><h3 id="m-home">الرئيسية والحلقة (1.9.4)</h3><p>الرقم الكبير = الإنفاق الحقيقي للدورة الحالية لين اليوم. <b>معدلك لنفس اليوم</b> = متوسط الإنفاق الحقيقي في أول N يوم من آخر 3 دورات مكتملة (N = الأيام اللي مضت من هالدورة، والدورة الأقصر تنحسب كاملة). الفرق بالنسبة: (هالدورة − المعدل) ÷ المعدل، و±3٪ = «قريب من معدلك». <b>الحلقة</b> = الإنفاق الحقيقي ÷ متوسط الدورات الثلاث كاملة (تقف عند الامتلاء)، وقبل أول دورة مكتملة = الأيام اللي مضت ÷ أيام الدورة. «باقي N يوم» = من اليوم لين آخر يوم في الدورة. مقارنة بس: ما فيها ميزانية ولا تغيّر أي رقم ثاني.</p>
+  <h3 id="m-more">«أنا» و«الأسئلة الشائعة» (1.8.0)</h3><p>صفحة «أنا» نفس الصفحات، كل وحدة بضغطة، تحت خمس عناوين: <b>يحتاج منك</b> (المراجعة، التنبيهات)، <b>تحليلك</b> (التحليل والتخطيط، الدخل، المتاجر والمنتجات (1.8.5)، التقرير، حدود الصرف، مبالغ غير محسوبة في الصرفيات)، <b>رسائل البنك</b> (الرسائل البنكية، الصيغ، البنوك، كلمات قراءة الرسائل)، <b>تنظيم بياناتك</b> (المحلات، المستفيدون، التصنيفات، القواعد، الفترات)، <b>التطبيق</b> (الإعدادات، استيراد وتصدير الملفات، سجل التعديلات، طريقة الحساب، الأسئلة الشائعة). <b>(1.8.7)</b> «النسخ الاحتياطي» صار اسمها «استيراد وتصدير الملفات» وفيها كل شي يخص الملفات (التفصيل في «استيراد وتصدير الملفات» تحت)، و«سجل الاستيراد» انتقل لها. «التنبيهات» انشالت من داخل «التحليل والتخطيط» (باقية في 🔔 «يحتاج منك» بالرئيسية).</p><h3 id="m-home">الرئيسية والحلقة (1.9.4)</h3><p>الرقم الكبير = الإنفاق الحقيقي للدورة الحالية لين اليوم. <b>معدلك لنفس اليوم</b> = متوسط الإنفاق الحقيقي في أول N يوم من آخر 3 دورات مكتملة (N = الأيام اللي مضت من هالدورة، والدورة الأقصر تنحسب كاملة). الفرق بالنسبة: (هالدورة − المعدل) ÷ المعدل، و±3٪ = «قريب من معدلك». <b>الحلقة</b> = الإنفاق الحقيقي ÷ متوسط الدورات الثلاث كاملة (تقف عند الامتلاء)، وقبل أول دورة مكتملة = الأيام اللي مضت ÷ أيام الدورة. «باقي N يوم» = من اليوم لين آخر يوم في الدورة. مقارنة بس: ما فيها ميزانية ولا تغيّر أي رقم ثاني.</p><p><b>(1.9.5) زر أزرق واحد في كل شاشة</b>: أول زر أساسي ظاهر في الصفحة (أو النافذة) يبقى أزرق، والباقي رمادي بنفس عمله. في مراجعة العمليات الجديدة «التالي» هو الأزرق.</p>
   <p><b>رقم «المراجعة» (1.8.4)</b>: الرقم على 🔔 في «الرئيسية» (1.9.4: كان على «المراجعة» و«؟») = كل اللي ينتظر قرارك بعدده، ومعه التنبيهات: كل رسالة تنتظر بواحد (حتى الرسائل اللي بنفس الشكل وتطلع لك في بطاقة وحدة)، وكل عملية فيها «اختلاف بين مصدرين» بواحد (قبل كان كل نوع اختلاف بواحد)، وكل عملية ما راجعتها، وكل عملية «أي محل؟»، وكل صيغة تنتظر اعتمادك، وكل «انحسبت مكررة بدون دليل حاسم». ونفس العد على عنوان «رسائل تحتاج قرارك» داخل «المراجعة».</p>
   <p><b>الأسئلة الشائعة</b>: أسئلة «كيف أسوي…؟» مجمعة حسب الموضوع، وكل جواب خطوات قصيرة، وأغلبها معها زر يودي للصفحة المعنية وزر لفقرته هنا. البحث فيها على جهازك (ما ينرسل شي)، ويطابق السؤال وكلماته المفتاحية ونص الجواب، ويتحمل الأخطاء الإملائية: يتجاهل الهمزات وة/ه وى/ي والتشكيل و«ال»، ويقبل غلطة حرف في الكلمة اللي 4 حروف أو أكثر (وحرفين في 6 أو أكثر) بشرط أول حرف صحيح. لو ما لقى مطابق يعرض أقرب الأسئلة. هذا التسامح للأسئلة الشائعة بس: مطابقة أسماء الأشخاص والمحلات تبقى دقيقة مثل ما هي.</p>
   <h3 id="m-files">استيراد وتصدير الملفات (1.8.7)</h3><p>صفحة في «أنا» تحت «التطبيق» (كانت «النسخ الاحتياطي»)، فيها كل شي يخص الملفات: <b>النسخة الاحتياطية</b> (تصدير واستعادة، مثل قبل)، و<b>رفع كشف البنك</b> (انتقل من «إضافة واستيراد»)، و<b>سجل الاستيراد</b> (انتقل من «أنا»)، و<b>مشاركة الأسعار واستيرادها</b> (انتقلت من «المتاجر والمنتجات»)، و<b>التصدير والاستيراد المختار</b>، و<b>فاتورة الشراء</b> (1.8.8، شرحها في «فاتورة الشراء»).</p><ul>
@@ -1651,6 +1661,18 @@ function spendDaysHtml(st, p, ser) {
 }
 
 /* ---------- النوافذ ---------- */
+// 1.9.5: زر أزرق واحد في كل شاشة: أول زر أساسي ظاهر يبقى أزرق، والباقي رمادي (الصفحة، والنافذة، والنافذة الثانية كل وحدة لحالها).
+// يمشي على أي تحديث للمحتوى (MutationObserver على تغيير العناصر بس، فتغيير الكلاس نفسه ما يرجّع يشغّله)
+function oneMain(root) {
+  if (!root) return;
+  const ps = Array.from(root.querySelectorAll('.btn.p')); if (ps.length < 2) return;
+  const vis = (b) => b.offsetParent !== null && !b.disabled;
+  const keep = ps.find(b => b.classList.contains('pmain') && vis(b)) || ps.find(vis) || ps[0]; // pmain: الزر الأهم لو مو أول واحد
+  ps.forEach(b => { if (b !== keep) b.classList.remove('p'); });
+}
+function watchOneMain() {
+  ['main', 'sheet', 'sheet2'].forEach(id => { const el = $(id); if (!el || el._oneMain) return; el._oneMain = true; oneMain(el); new MutationObserver(() => oneMain(el)).observe(el, { childList: true, subtree: true }); });
+}
 function openSheet(html) { S.sheetKind = null; S.sheetTxId = null; $('sheet').innerHTML = `<div class="sheet-bg" data-action="sheetBg"><div class="sheet" role="dialog">${html}</div></div>`; }
 function closeSheet(val) {
   const wasFlowCard = S.sheetKind === 'tx' && S.flow && S.sheetTxId === S.flow.ids[S.flow.i];
@@ -1753,7 +1775,7 @@ function sheetTx(id) {
     <h3 style="margin-top:14px;font-size:15px">المصادر (${(t.sourceLinks || []).length})</h3>${(t.sourceLinks || []).map(sl => { const imp = sl.importId ? st.get('imports', sl.importId) : null; return `<div class="small muted" style="margin-top:6px">${SRC_L[sl.sourceType] || sl.sourceType}${imp ? ' · ' + esc(imp.filename) : ''}</div><div class="raw">${rawHtml(sl.rawDescription || '')}</div>`; }).join('')}
     </details>
     ${F ? `<div class="btns" style="margin-top:14px">${txExcludeBtn(t)}<button class="btn r" data-action="deleteTx" data-id="${t.id}" aria-label="حذف">${ico('trash')} حذف</button></div>
-      <div class="flowbtns"><button class="btn p" style="flex:1 1 100%" data-action="flowNext" data-id="${t.id}">${F.i + 1 < F.ids.length ? 'احفظ وكمّل' : 'احفظ'}</button><button class="btn" style="flex:1" data-action="flowLater" data-id="${t.id}">تخطّ</button><button class="btn" style="flex:1" data-action="flowAllLater">كمّل بعدين</button></div>`
+      <div class="flowbtns"><button class="btn p pmain" style="flex:1 1 100%" data-action="flowNext" data-id="${t.id}">${F.i + 1 < F.ids.length ? 'احفظ وكمّل' : 'احفظ'}</button><button class="btn" style="flex:1" data-action="flowLater" data-id="${t.id}">تخطّ</button><button class="btn" style="flex:1" data-action="flowAllLater">كمّل بعدين</button></div>`
     : `<div class="btns" style="margin-top:14px">${txExcludeBtn(t)}<button class="btn r" data-action="deleteTx" data-id="${t.id}" aria-label="حذف">${ico('trash')} حذف</button></div>`}`;
   if (F) h = h.replace('<span class="b">ما راجعتها</span>', '');
   openSheet(h); S.sheetKind = 'tx'; S.sheetTxId = t.id; S.txDraft = null;
@@ -2277,8 +2299,8 @@ function dataIssues() {
   if (ru) items.push({ t: `وجهة التقريب غير محددة (${cnt(ru, 'op')})`, a: `<a data-action="setRoundUp">حددها</a>` });
   st.all('instruments').filter(i => i.instrumentOwner === 'unknown').forEach(i => items.push({ t: `مالك «${esc(i.label)}» غير محدد`, a: `<a data-action="editInstrument" data-id="${i.id}">حدده</a>` }));
   st.all('accounts').filter(a => a.type === 'unknown' && !a.autoCreated).forEach(a => items.push({ t: `نوع «${esc(a.name)}» غير محدد`, a: `<a data-action="editAccount" data-id="${a.id}">حدده</a>` }));
-  const cp = st.all('transactions').filter(isCardUnmatched);
-  if (cp.length) items.push({ t: `${cnt(cp.length, 'op')} سداد بطاقة غير مطابق`, a: `<a data-action="issueTxs" data-kind="card_unmatched">اعرضها</a>` });
+  const cp = st.all('transactions').filter(cardNeedsYou);
+  if (cp.length) items.push({ t: `${cnt(cp.length, 'op')} سداد بطاقة غير مطابق مع كشف البطاقة`, a: `<a data-action="issueTxs" data-kind="card_unmatched">اعرضها</a>` });
   { const ca = st.all('transactions').filter(t => t.cardPaySrc === 'ask' && E.cardPayAsking(st, t)); // 1.8.2: محسوبة في الصرف لين تقرر
     if (ca.length) items.push({ t: `${payCnt(ca.length)} بطاقة محسوب في الصرف لين تقرر: ينحسب أو لا؟`, a: `<a data-action="issueTxs" data-kind="card_ask">اعرضها</a>` }); }
   st.all('imports').filter(i => i.balanceValidated === false).forEach(i => items.push({ t: `كشف «${esc(i.filename)}» الرصيد فيه ما تطابق`, a: `<a data-action="go" data-view="imports">سجل الاستيراد</a>` }));
@@ -5078,7 +5100,7 @@ Object.assign(A, {
   shopDefault: async (el) => { E.setShopDefault(store(), el.dataset.a, el.dataset.id); await persist('المحل الافتراضي'); sheetMerchant(el.dataset.id); toast('صار الافتراضي للفاتورة'); },
   merchantMerge: async (el) => {
     const st = store(), keep = st.get('merchants', el.dataset.id), drop = st.get('merchants', $('mm_merge').value); if (!keep || !drop) return;
-    if (!await confirmBox('دمج محلين', `«${esc(E.merchantName(drop))}» ينضم لـ «${esc(E.merchantName(keep))}»: عملياته وأسماء فواتيره وأسعار منتجاته تصير له، ويطلع مرة وحدة بتصنيف واحد ومجموع واحد. تقدر ترجع بزر التراجع ↶.`, 'ادمجهم')) return sheetMerchant(keep.id);
+    if (!await confirmBox('دمج محلين', `«${esc(E.merchantName(drop))}» ينضم لـ «${esc(E.merchantName(keep))}»: عملياته وأسماء فواتيره وأسعار منتجاته تصير له، ويطلع مرة وحدة بتصنيف واحد ومجموع واحد. تقدر ترجع بـ«تراجع» في الرسالة اللي تطلع تحت، أو من «سجل التعديلات».`, 'ادمجهم')) return sheetMerchant(keep.id);
     const r = await shopMerge(keep.id, drop.id); render(); sheetMerchant(keep.id);
     if (r) toast(`اندمجوا${r.moved ? ` (${cnt(r.moved, 'op')} انتقلت)` : ''}`);
   },
@@ -5339,7 +5361,7 @@ function updateCard() {
     : 'يدوّر على التحديث تلقائيًا كل ما ترجع للتطبيق. وتقدر تفحص الحين.';
   return `<div class="card"><h2>التحديثات <span class="sp"></span><span class="muted small">نسختك: ${esc(E.version)}</span></h2>
     <p class="small">${line}</p>
-    <div class="btns">${ready ? `<button class="btn p" data-action="applyUpdate">حدّث الحين</button>` : `<button class="btn p" data-action="updCheck" ${U.state === 'checking' ? 'disabled' : ''}>فحص التحديثات</button>`}<button class="btn" data-action="updForce">تحديث إجباري</button><button class="btn" data-action="updRepair">إصلاح التحديث</button></div>
+    <div class="btns">${ready ? `<button class="btn p" data-action="applyUpdate">حدّث الحين</button>` : `<button class="btn" data-action="updCheck" ${U.state === 'checking' ? 'disabled' : ''}>فحص التحديثات</button>`}<button class="btn" data-action="updForce">تحديث إجباري</button><button class="btn" data-action="updRepair">إصلاح التحديث</button></div>
     <p class="small muted" style="margin-top:6px">«تحديث إجباري» لو التحديث علق: ينزّل ملفات التطبيق من الموقع ويحطها مكان المحفوظة في الجوال. و«إصلاح التحديث» لو ما نفع الإجباري: يلغي تسجيل عامل الخدمة ويسجّله من جديد، ويمسح ملفات التطبيق المحفوظة وينزّلها كلها من الموقع. الاثنين ما يلمسون بياناتك المالية.</p>
     <p class="small muted" style="margin-top:6px">لو حتى الإصلاح ما نفع، آخر حل تحذف التطبيق من الشاشة الرئيسية وتضيفه من جديد، وهذا <b>يمسح بياناتك من الجوال</b>: خذ نسخة احتياطية قبله. <a href="#" data-action="go" data-view="backup">افتح «استيراد وتصدير الملفات»</a></p></div>`;
 }
@@ -6667,6 +6689,10 @@ const FAQ = [
     p: 'حسب خيارك للبطاقة، والتطبيق ما يقرر عنك. لو مشترياتها تجي للتطبيق (رسائل أو كشف) فهي انحسبت وقت الشراء، فتختار إن سدادها ما ينحسب عشان ما ينحسب نفس المبلغ مرتين. لو مشترياتها ما تجي، تختار إنه ينحسب لأنه هو صرفك.',
     s: ['أول سداد لبطاقة ما قررت لها يطلع فوقه السؤال. لين تجاوب، السداد محسوب.', 'اختر «لا تحسبه» أو «احسبه صرف»، ومع كل واحد «دايم لهالبطاقة» أو «هالمرة بس».', '«دايم» ينحفظ على آخر 4 أرقام من البطاقة، وسداداتها الجاية تمشي عليه بدون سؤال.'],
     n: 'لو عندك قاعدة تغيّر نوع السداد فهي أقوى من خيار البطاقة، والتطبيق يسألك توقفها.', m: 'm-cardpay' },
+  { id: 'card-pay-match', t: 'txs', q: 'وش يعني «سداد بطاقة غير مطابق»؟', k: 'سداد بطاقة غير مطابق مطابقة تراكمي تم السداد كشف البطاقة الطرف الثاني',
+    p: '(1.9.5) يعني فيه مبلغ طلع من حسابك لسداد البطاقة، وما لقينا نفس المبلغ داخل على البطاقة.',
+    s: ['المطابقة تقارن السداد بنفسه (طالع من الحساب ↔ داخل على البطاقة)، مو مشترياتك بالسداد. فالسداد التراكمي يطابق عادي.', 'الطرف الداخل يجي من كشف البطاقة بس. رسالة «تم السداد» هي الطرف الطالع.', 'لو ما ترفع كشف البطاقة، السداد يبقى «غير مطابق» رمادي، وما ينعد في «يحتاج منك».', 'لو رفعت كشف يغطي تاريخه وما لقينا المبلغ فيه، يطلع برتقالي وينعد: شيك على المبلغ والتاريخ.'],
+    n: 'المطابقة ما تغيّر أي رقم: السداد ينحسب أو لا حسب خيار البطاقة في «الحسابات» ← «بطاقات تسددها».', go: 'txs', m: 'm-cardpay' },
   { id: 'card-pay-change', t: 'txs', q: 'كيف أغيّر خيار سداد بطاقة، أو أشوف البطاقات اللي أسددها؟', k: 'بطاقات تسددها خيار البطاقة تغيير سداد ينحسب ما ينحسب يسألك بطاقة ائتمانية',
     s: ['افتح «الحسابات» وانزل لقسم «بطاقات تسددها».', 'اضغط البطاقة واختر: «ما ينحسب صرف»، «ينحسب صرف»، أو «يسألك مع كل سداد».', 'لو لها سدادات سابقة حالتها غير خيارك، يوريك عددها ومجموعها ويسألك تطبّق عليها أو لا.'],
     n: 'ولسداد واحد بس: افتحه واضغط «غيّر» في سطر «سداد بطاقة».', go: 'accounts', m: 'm-cardpay' },
