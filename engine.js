@@ -3701,6 +3701,26 @@ function feeSuggestion(store, tx) {
   if (!feeOnly && !named) return null;
   const c = store.get('categories', 'fees'); return c && c.active !== false ? c.id : null;
 }
+// 1.9.0: اقتراح تصنيف من كلمات في اسم المحل (كافيه، صيدلية…). اقتراح بس: ما يتصنف شي إلا إذا وافقت
+const NAME_HINTS = [
+  { cat: 'cafes', re: /\b(CAFE|CAFFE|COFFEE|ROASTERS?|ESPRESSO|STARBUCKS|DUNKIN|TIM HORTONS|BARNS|DOSE|HALF MILLION|DR\.? ?CAFE)\b|كافيه|كوفي|قهوة|محمصة/i },
+  { cat: 'restaurants', re: /\b(RESTAURANT|REST\b|GRILL|BURGER|PIZZA|SHAWARMA|KITCHEN|MCDONALD|KFC|ALBAIK|AL BAIK|HERFY|KUDU|SUBWAY|DOMINO|SHAWERMA|BROAST)\b|مطعم|مطاعم|مشويات|شاورما|برجر|بيتزا|البيك|هرفي|كودو/i },
+  { cat: 'groceries', re: /\b(MARKET|SUPERMARKET|HYPER|GROCERY|TAMIMI|DANUBE|CARREFOUR|LULU|NESTO|FARM SUPERSTORES?)\b|بقالة|سوبرماركت|ماركت|تموينات|هايبر|الدانوب|التميمي|كارفور/i },
+  { cat: 'health', re: /\b(PHARMACY|PHARMA|CLINIC|HOSPITAL|MEDICAL|DENTAL|NAHDI|DAWAA|LAB)\b|صيدلية|صيدليات|مستشفى|مستوصف|عيادة|عيادات|مختبر|الدواء/i },
+  { cat: 'fuel', re: /\b(PETROL|FUEL|GAS STATION|ALDREES|SASCO|NAFT|PETROMIN)\b|بنزين|محطة|محطات|وقود/i },
+  { cat: 'transport', re: /\b(UBER|CAREEM|BOLT|JEENY|TAXI|PARKING)\b|تاكسي|مواقف/i },
+  { cat: 'shopping', re: /\b(AMAZON|NOON|SHEIN|NAMSHI|IKEA|CENTREPOINT|EXTRA|JARIR|H&M|ZARA|MALL)\b|جرير|اكسترا|مول/i },
+  { cat: 'hotels', re: /\b(HOTEL|INN|RESORT|BOOKING\.COM|AIRBNB)\b|فندق|فنادق|منتجع|شقق مفروشة/i },
+  { cat: 'travel', re: /\b(AIRLINES?|AIRWAYS|FLYNAS|FLYADEAL|SAUDIA|AIRPORT)\b|طيران|مطار/i },
+  { cat: 'entertainment', re: /\b(CINEMA|CINEMAS|VOX|MUVI|AMC|GAMES?|PLAYSTATION|STEAM)\b|سينما|ملاهي/i },
+];
+function nameSuggestion(store, tx) {
+  if (tx.categoryId || isExcluded(store, tx)) return null;
+  if (!(tx.transactionType === 'Payment' || tx.transactionType === 'CashExpense')) return null;
+  const name = String(tx.merchantRaw || '') + ' ' + String(tx.description || '');
+  for (const h of NAME_HINTS) if (h.re.test(name)) { const c = store.get('categories', h.cat); if (c && c.active !== false) return c.id; }
+  return null;
+}
 function spendIn(store, range) {
   let s = 0, n = 0;
   store.all('transactions').forEach(t => { if (inPeriod(t, range)) n++; if (!inSpendPeriod(store, t, range)) return; spendParts(store, t).forEach(p => { s += p.amt; }); });
@@ -8047,7 +8067,7 @@ function faqSearch(list, query, limit) {
 }
 
 const Engine = {
-  version: '1.8.9', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
+  version: '1.9.0', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
   CATEGORY_SEED, buildCategoryRecords, Store, STORE_NAMES, DEFAULT_SETTINGS,
   sanitizeText, sanitizeFilename, fingerprintIban, fingerprintAccountNo, fingerprintNum, matchesOwner, normMerchant,
   detectTemplate, signatureOf, parseAlinmaAccount, interpretAlinmaLine, parseAlinmaCard, cardBalanceCheck,
@@ -8075,7 +8095,7 @@ const Engine = {
   txDate, inPeriod, inSpendPeriod, cashPartsOf, withdrawalReturns, netWithdrawal, cents, eq2, pad2, daysInMonth, dataRange, normAr,
   isKnownCommitment, isCommitFlagged, catChain, confirmedRecurringFor, CHAIN,
   // 1.7.0
-  feeCatOf, feeSuggestion, futureTx, invoiceCatOf, itemCatId, riyadhDay, arrivalFix, migrate170, fixNextDayDates,
+  feeCatOf, feeSuggestion, nameSuggestion, futureTx, invoiceCatOf, itemCatId, riyadhDay, arrivalFix, migrate170, fixNextDayDates,
   periodCityOk, periodGroupOk, dropPeriodGroupTransfers, periodsList, savePeriod, deletePeriod, revertPeriod, sweepPeriods, periodConflicts, applyPeriodToConflicts, restorePeriodCity, isOnlineTx,
   cityKey, findCity, ensureCity, saveCity, mergeCity, cityFromCoords, suggestCity, cityOf, setTxCity, dismissTxCity, autoCityOk, autoApproveCity, setCurrentCity, snoozeCityPrompt, validCityRaw, applyCityUpdate,
   saveProductCategory, deleteProductCategory, canHaveItems, itemCap, itemsOf, itemsTotal, unitemized, partCap, findProduct, productSuggest, refreshProduct, saveItem, removeItem,
