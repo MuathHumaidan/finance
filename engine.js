@@ -1769,6 +1769,24 @@ function matchSmsFormat(store, text, sender, status) {
   for (const tp of list) if (R.matchFormat(tp, text)) return tp;
   return null;
 }
+// 1.9.1: أقرب صيغة معتمدة لرسالة ما طابقت (نفس البنك). الأفضل: اللي يتصلح فرقها بضغطة، بعدها الأقل أسطر مختلفة
+function nearestFormat(store, text, sender) {
+  const R = SR(); if (!R.nearFormat) return null;
+  let best = null, bestScore = -1;
+  smsFormats(store, 'approved').filter(tp => formatBankOk(store, tp, sender)).forEach(tp => {
+    const r = R.nearFormat(tp, text); if (!r) return;
+    const score = (r.parts ? 100 : r.extraLine ? 50 : 0) - (r.bad || []).length * 10 + (r.ok || 0) + (tp.sender ? 1 : 0);
+    if (score > bestScore) { bestScore = score; best = Object.assign({ tpl: tp }, r); }
+  });
+  return best;
+}
+// يطبّق تصليح «أقرب صيغة» (بعد ضغطتك) ويحفظ الصيغة. يرجّع مثل saveSmsFormat
+function applyNearestFix(store, messageId) {
+  const m = store.get('messages', messageId); if (!m || !m.text) return null;
+  const n = nearestFormat(store, m.text, m.sender); if (!n || !n.parts) return null;
+  const tpl = Object.assign({}, n.tpl, { parts: n.parts, sig: n.sig || n.tpl.sig });
+  return saveSmsFormat(store, tpl, { replaceId: n.tpl.id });
+}
 function smsDone(text, o, W) {
   const R = SR();
   if (o && (o.family === 'sms_purchase' || o.family === 'sms_refund') && !o.paymentMethod) { const pm = R.methodByWords(text, W); if (pm) o.paymentMethod = pm; } // 1.6.1: وسيلة الدفع من كلماتك
@@ -8067,7 +8085,7 @@ function faqSearch(list, query, limit) {
 }
 
 const Engine = {
-  version: '1.9.0', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
+  version: '1.9.1', round2, parseNum, cellToISO, cleanText, sha256Hex, uid, todayISO, addDays, daysBetween, isoDate,
   CATEGORY_SEED, buildCategoryRecords, Store, STORE_NAMES, DEFAULT_SETTINGS,
   sanitizeText, sanitizeFilename, fingerprintIban, fingerprintAccountNo, fingerprintNum, matchesOwner, normMerchant,
   detectTemplate, signatureOf, parseAlinmaAccount, interpretAlinmaLine, parseAlinmaCard, cardBalanceCheck,
@@ -8078,7 +8096,7 @@ const Engine = {
   parseQuickEntry, addManual, ensureCashAccount, cashBalance, reconcileCash, mergeInto,
   setCategory, setMerchantCategory, setBeneficiaryMine, applyOwnerAliases, setRoundUpDestination, setType, applyBeneficiaryClassification,
   makeBackup, validateBackup, prepareRestore, FX_FEE_RATE, onlyStampsChanged,
-  parseSmsText, guessSmsInfo, isFormat, smsFormats, matchSmsFormat, formatFieldsFor, FAMILY_DIR, proposeFormat, saveSmsFormat, deleteSmsFormat, approvePendingFormat, saveInfoFormat, formatImpact, applyFormatScope, formatEffects, formatMsgCount, waitingForFormat, waitingForFormats, buildPendingShapes, formatName, readInfo, migrate171,
+  parseSmsText, guessSmsInfo, isFormat, smsFormats, matchSmsFormat, nearestFormat, applyNearestFix, formatFieldsFor, FAMILY_DIR, proposeFormat, saveSmsFormat, deleteSmsFormat, approvePendingFormat, saveInfoFormat, formatImpact, applyFormatScope, formatEffects, formatMsgCount, waitingForFormat, waitingForFormats, buildPendingShapes, formatName, readInfo, migrate171,
   prepareSms, commitSms, markAcked, localIds, setDateShape, removeDateShape, retroDateFix, answerDateShape, migrateDateShapes, resolveDuplicate: withHeldDrop(resolveDuplicate), resolveMessageReview, reprocessMessages, saveSmsTemplate, fillFromTemplate, SMS_FAMILY_L,
   ruleMatches, applyRulesTo, previewRule, applyRuleToAll, limitsStatus, bulkEdit, bulkDelete, completeFromStatement,
   isExcluded, spendAnchor, spendDate, effParts, setExcluded, deleteTx, restoreTx, findDeletedMatches, resolveDeletedAgain,

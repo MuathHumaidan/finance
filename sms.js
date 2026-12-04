@@ -768,6 +768,57 @@ function suggestSpans(text, info) {
   return { spans, skips, feeTop };
 }
 
-root.SmsReader = { WORD_GROUPS, wordKey, defaultWords, compileWords, DEFAULT_W, familyOf, methodByWords, onlineByWords, norm, splitMessages, splitDetails, segWarn, dateChoices, parseTime, methodOf, findDateToken, readDateOrder, ordersFor, ORDER_L, classify, extractAmount, parseGeneric, learnTemplate, applyTemplate, templateScore, learnFormat, matchFormat, formatSpansIn, applyFormat, suggestSpans, shapeSigOf, hasMoney, fmtLiteralLen, FIELD_TYPE, findDate, wordsOf, OTP_STRONG, FAMILY_RULES };
+/* ---------- 1.9.1: «أقرب صيغة» ----------
+   رسالة ما طابقت أي صيغة: نقارنها بصيغة وحدة (نفس عدد الأسطر) ونقول وش اختلف.
+   لو الفرق كلمة أو كلمتين في النص الثابت (مثل اسم الشهر)، نقترح تصليح: الكلمة تصير «تخطّ» (أي كلمة) في الصيغة.
+   ما ينطبق شي لحاله: التصليح يحتاج ضغطتك. */
+function lineSrcOf(ps, cap) { return ps.map(p => { if (p.l != null) return litSrc(p.l); if (p.t === 'skip') return cap && p._new ? '(' + skipSrc(p.n || 1) + ')' : skipSrc(p.n || 1); return SLOT_SRC[p.t] || SLOT_SRC.text; }).join(''); }
+function lineOk(ps, line) { try { return new RegExp('^' + lineSrcOf(ps) + '$', 'iu').test(line); } catch (e) { return false; } }
+// تصليح سطر: كلمة (أو كلمتين متتاليتين) من النص الثابت تصير «تخطّ» بعدد كلمات الرسالة (1 إلى 3)
+function fixLine(ps, line) {
+  const tries = [];
+  ps.forEach((p, pi) => {
+    if (p.l == null) return;
+    const tok = String(p.l).split(/(\s+)/);
+    const wordIx = tok.map((w, i) => (i % 2 === 0 && w !== '' ? i : -1)).filter(i => i >= 0);
+    wordIx.forEach((wi, k0) => {
+      for (let k = 1; k <= 2 && k0 + k - 1 < wordIx.length; k++) {
+        const last = wordIx[k0 + k - 1];
+        const was = tok.slice(wi, last + 1).join('');
+        if (/[№•]/.test(was)) continue; // الأرقام أصلًا أي رقم
+        for (let n = 1; n <= 3; n++) tries.push({ pi, wi, last, k, n, was, tok });
+      }
+    });
+  });
+  tries.sort((a, b) => (a.k + a.n) - (b.k + b.n));
+  for (const t of tries) {
+    const before = t.tok.slice(0, t.wi).join(''), after = t.tok.slice(t.last + 1).join('');
+    const mid = [before ? { l: before } : null, { f: 'skip', t: 'skip', n: t.n, _new: true }, after ? { l: after } : null].filter(Boolean);
+    const nps = ps.slice(0, t.pi).concat(mid, ps.slice(t.pi + 1));
+    let m = null; try { m = new RegExp('^' + lineSrcOf(nps, true) + '$', 'iu').exec(line); } catch (e) { m = null; }
+    if (!m) continue;
+    return { parts: nps.map(p => { const c = Object.assign({}, p); delete c._new; return c; }), was: t.was.trim(), now: (m[1] || '').trim() };
+  }
+  return null;
+}
+// النتيجة: {bad: أرقام الأسطر المختلفة (من 0), fixes: [{line, was, now}], parts: الصيغة بعد التصليح أو null, extraLine: نص سطر زايد}
+function nearFormat(tpl, text) {
+  if (!tpl || !Array.isArray(tpl.parts) || !tpl.parts.length) return null;
+  const t = norm(text); if (t.length > FMT_MAX_TEXT) return null;
+  const lines = fmtLines(t); if (!lines.length || lines.some(l => l.length > FMT_MAX_LINE)) return null;
+  const P = tpl.parts;
+  if (lines.length === P.length + 1) { // سطر زايد في الرسالة: لو شلناه يطابق الباقي
+    for (let x = 0; x < lines.length; x++) { const rest = lines.slice(0, x).concat(lines.slice(x + 1)); if (P.every((ps, i) => lineOk(ps, rest[i]))) return { bad: [], fixes: [], parts: null, extraLine: lines[x], ok: P.length }; }
+    return null;
+  }
+  if (lines.length !== P.length) return null;
+  const bad = []; P.forEach((ps, i) => { if (!lineOk(ps, lines[i])) bad.push(i); });
+  if (!bad.length || bad.length > 2 || bad.length >= P.length && P.length > 1) return null;
+  const fixes = [], parts = P.slice();
+  for (const i of bad) { const f = fixLine(P[i], lines[i]); if (!f) { fixes.length = 0; break; } fixes.push({ line: i, was: f.was, now: f.now }); parts[i] = f.parts; }
+  return { bad, fixes, parts: fixes.length === bad.length ? parts : null, ok: P.length - bad.length, lines: bad.map(i => lines[i]), sig: fixes.length === bad.length ? shapeSigOf(parts) : null };
+}
+
+root.SmsReader = { nearFormat, WORD_GROUPS, wordKey, defaultWords, compileWords, DEFAULT_W, familyOf, methodByWords, onlineByWords, norm, splitMessages, splitDetails, segWarn, dateChoices, parseTime, methodOf, findDateToken, readDateOrder, ordersFor, ORDER_L, classify, extractAmount, parseGeneric, learnTemplate, applyTemplate, templateScore, learnFormat, matchFormat, formatSpansIn, applyFormat, suggestSpans, shapeSigOf, hasMoney, fmtLiteralLen, FIELD_TYPE, findDate, wordsOf, OTP_STRONG, FAMILY_RULES };
 if (typeof module !== 'undefined' && module.exports) module.exports = root.SmsReader;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
