@@ -197,12 +197,12 @@ async function reloadFromDb() {
     $('main').innerHTML = `<div class="card"><h2>تعذر الحفظ على الجهاز</h2><p>آخر تعديل ما انحفظ. سكّر التطبيق وافتحه مرة ثانية.</p><p class="muted">${esc(e2 && e2.message ? e2.message : e2)}</p></div>`;
   }
 }
-function toast(msg, ms) {
+function toast(msg, ms, btns) { // 1.9.0: btns = أزرار إضافية (HTML) مثل «والسابقة بعد»
   const t = $('toast'); S.toastKeepUntil = 0; // 1.8.4: رسالة جديدة بدل رسالة الترقية
-  const canUndo = S.undoHint && Date.now() - S.undoHint < 2000 && S.store && S.store.undoStack.length;
-  t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? ' <button class="tbtn" data-action="undo">تراجع</button>' : ''}`;
+  const canUndo = !btns && S.undoHint && Date.now() - S.undoHint < 2000 && S.store && S.store.undoStack.length;
+  t.innerHTML = `<span>${esc(msg)}</span>${canUndo ? ' <button class="tbtn" data-action="undo">تراجع</button>' : ''}${btns || ''}`;
   t.classList.remove('hide');
-  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hide'), ms || (canUndo ? 5000 : 2600));
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hide'), ms || (btns ? 7000 : canUndo ? 5000 : 2600));
   S.undoHint = 0;
 }
 
@@ -255,8 +255,8 @@ function placeBadges(tx) {
   }
   return b;
 }
-function badges(tx) {
-  const b = placeBadges(tx);
+function badges(tx, list) {
+  const b = list ? [] : placeBadges(tx); // 1.9.0: القائمة ما تعرض المدينة والمجموعات
   const ins = insOf(tx);
   if (tx.transferSubtype === 'round_up') b.push(`<span class="b n">تقريب</span>`);
   // 1.6.0: فترات التجاهل تخفي علامات التصنيف والمدينة (الأرقام ما تتغير)، والفلتر يعرضها ومعها «متجاهلة»
@@ -268,7 +268,7 @@ function badges(tx) {
   if (tx.cardPaySrc === 'ask' && E.cardPayAsking(store(), tx)) b.push(`<span class="b w">سداد بطاقة: ينحسب؟</span>`); // 1.8.2: محسوب لين تقرر
   if (tx.needsReview) b.push(`<span class="b">ما راجعتها</span>`);
   if (tx.shopChoicePending) b.push(`<span class="b w">أي محل؟</span>`);
-  if (ins && ins.instrumentOwner === 'unknown' && E.spendEffect(tx) !== 0) b.push(`<span class="b w">مالك الأداة غير محدد</span>`);
+  if (ins && ins.instrumentOwner === 'unknown' && E.spendEffect(tx) !== 0) b.push(`<span class="b w">حق مين هالبطاقة؟</span>`);
   if (ins && ins.includeInPersonalSpend === false) b.push(`<span class="b n">خارج مصروفك</span>`);
   if (tx.excludedByUser) b.push(`<span class="b n">ما تنحسب في الصرف</span>`);
   if (tx.transactionType === 'Refund') b.push(tx.refundOfId && store().get('transactions', tx.refundOfId) ? `<span class="b g">مربوط بشرائه</span>` : tx.refundOfId && store().get('deletedTxs', tx.refundOfId) ? `<span class="b w">شراؤه محذوف (ما ينخصم)</span>` : `<span class="b n">غير مربوط بشراء</span>`);
@@ -279,6 +279,12 @@ function badges(tx) {
   const fee = E.feeOf(tx); if (fee) b.push(`<span class="b n">رسوم ${fmt(fee)}</span>`);
   if ((tx.sourceLinks || []).length > 1) b.push(`<span class="b g">${tx.sourceLinks.length} مصادر</span>`);
   if ((tx.sourceLinks || []).some(s => s.sourceType === 'manual')) b.push(`<span class="b n">يدوي</span>`);
+  if (list) { // 1.9.0: علامة وحدة بس في القائمة: أهم تنبيه، وإلا «بدون تصنيف»، وإلا أول معلومة مفيدة. الباقي داخل العملية
+    const skip = /ما راجعتها|بطاقة جديدة|يدوي|مصادر|رسوم |تقريب|مطابق</;
+    const rest = b.filter(x => !skip.test(x));
+    const one = rest.find(x => x.includes('class="b w')) || rest.find(x => x.includes('بدون تصنيف')) || rest[0];
+    return one ? `<div class="badges">${one}</div>` : '';
+  }
   return b.length ? `<div class="badges">${b.join('')}</div>` : '';
 }
 function subLine(tx, withDate) {
@@ -299,7 +305,7 @@ function txRow(tx, withDate) {
   const why = S.view === 'txs' && S.q.trim() && S.searchWhy ? S.searchWhy.get(tx.id) : null;
   const part = ROWPART ? ROWPART.get(tx.id) : null, showPart = part != null && part > 0 && Math.abs(part - tx.grossAmount) > 0.004;
   const amt = showPart ? `<span class="pamt"><span class="num">${fmt(part)}</span><span class="of">من ${fmt(tx.grossAmount)}</span></span>` : `<span class="num">${fmt(tx.grossAmount)}</span>`;
-  return `<div class="tx ${on ? 'sel' : ''}" data-action="${gm ? 'gselToggle' : sm ? 'toggleSel' : 'openTx'}" data-id="${tx.id}">${sm ? `<span class="ck">${on ? '✓' : ''}</span>` : ''}${icCircle(txUi(tx))}<div class="m"><div class="t">${esc(txTitle(tx))}</div><div class="s">${subLine(tx, withDate)}</div>${why && why.length ? `<div class="why">${esc(why.slice(0, 2).join(' · '))}</div>` : ''}${badges(tx)}</div><div class="a">${amt}${dirBadge(tx)}</div></div>`;
+  return `<div class="tx ${on ? 'sel' : ''}" data-action="${gm ? 'gselToggle' : sm ? 'toggleSel' : 'openTx'}" data-id="${tx.id}">${sm ? `<span class="ck">${on ? '✓' : ''}</span>` : ''}${icCircle(txUi(tx))}<div class="m"><div class="t">${tx.needsReview ? '<span class="nrdot" title="ما راجعتها"></span>' : ''}${esc(txTitle(tx))}</div><div class="s">${subLine(tx, withDate)}</div>${why && why.length ? `<div class="why">${esc(why.slice(0, 2).join(' · '))}</div>` : ''}${badges(tx, true)}</div><div class="a">${amt}${dirBadge(tx)}</div></div>`;
 }
 const sortTx = (a, b) => ((b.transactionDate || '') + (b.time || '')).localeCompare((a.transactionDate || '') + (a.time || ''));
 const isCardUnmatched = (t) => t.transactionType === 'CreditCardPayment' && !t.cardPaymentByUser && t.cardPaymentStatus !== 'matched' && !(t.transferLinkStatus === 'linked');
@@ -313,7 +319,7 @@ function subOptions(catId, selected) {
   return `<option value="">— بدون فرعي —</option>` + subs.map(c => `<option value="${c.id}" ${c.id === selected ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
 }
 function ownAccountOptions(selected, withNew) {
-  const accs = store().all('accounts').filter(a => a.isMine);
+  const accs = store().all('accounts').filter(a => a.isMine && !E.isNoAcc(a)); // 1.8.9: «بدون حساب» مو حساب تحوّل له أو تقرّب له
   return `<option value="">— اختر —</option>` + accs.map(a => `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${esc(a.name)}</option>`).join('') + (withNew ? `<option value="__new">+ حساب جديد…</option>` : '');
 }
 
@@ -330,8 +336,21 @@ function periodTxs() {
 
 /* ---------- التنبيهات العامة ---------- */
 function isStandalone() { return (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; }
-function banners() {
+function banners(opts) {
+  opts = opts || {};
   const out = [];
+  // 1.9.0: في الرئيسية التنبيهات العامة تنزل تحت المحتوى وتصير سطر صغير (opts.slim). التحديث يبقى فوق (opts.updateOnly)
+  if (opts.updateOnly) return S.swWaiting ? `<div class="banner i"><div><b>فيه تحديث جديد للتطبيق.</b></div><button class="btn p" data-action="applyUpdate">تحديث</button></div>` : '';
+  if (opts.slim) {
+    const ln = [];
+    if (!isStandalone() && !S.dismissStandalone) ln.push(`<div class="slimrow">${ico('phone')}<span>مفتوح من المتصفح. ثبّته من قائمة المتصفح عشان بياناتك تبقى بمكان واحد.</span><button class="x" data-action="dismissStandalone" aria-label="إخفاء">×</button></div>`);
+    const s0 = settings();
+    if (s0.lastChangeAt && store().all('transactions').length) {
+      const last = s0.lastBackupAt ? new Date(s0.lastBackupAt) : null, days = last ? Math.floor((Date.now() - last.getTime()) / 86400000) : null;
+      if ((!last || new Date(s0.lastChangeAt) > last) && (days === null || days >= (s0.backupReminderDays || 7))) ln.push(`<div class="slimrow">${ico('upload')}<span>${days === null ? 'ما سويت نسخة احتياطية للحين' : `آخر نسخة احتياطية قبل ${days} يوم`}</span><a data-action="backup">نسخة الآن</a></div>`);
+    }
+    return ln.length ? `<div class="slimbox">${ln.join('')}</div>` : '';
+  }
   if (!isStandalone() && !S.dismissStandalone) {
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
     out.push(`<div class="banner w"><div><b>أنت تفتح التطبيق من المتصفح.</b> ${ios ? 'افتحه من أيقونة الشاشة الرئيسية: بيانات Safari منفصلة عن بيانات الأيقونة. لإضافة الأيقونة: زر المشاركة ← «إضافة إلى الشاشة الرئيسية».' : 'للاستخدام اليومي ثبّت التطبيق من قائمة المتصفح (تثبيت التطبيق). البيانات هنا خاصة بهذا المتصفح.'}</div><button class="x" data-action="dismissStandalone" aria-label="إخفاء">×</button></div>`);
@@ -524,10 +543,9 @@ function vHome() {
       <div class="g" data-action="kpi" data-kind="commitments" data-p="cur">${ico('repeat')}<div><div class="l">الالتزامات الدائمة</div><div class="v">${money(R.commitments)}</div></div></div>
       ${homeForecastTile()}
     </div></div>`;
-  h += banners();
-  // 1.6.0: عمليات جديدة ما راجعتها
-  const nU = E.unreviewedTxs(st).length;
-  if (nU) h += `<div class="banner i"><div><b>عندك ${nU === 1 ? 'عملية وحدة' : cnt(nU, 'op')} ما راجعتها</b></div><button class="btn p" data-action="flowResume">كمّل المراجعة</button></div>`;
+  h += banners({ updateOnly: true });
+  // 1.9.0: «يحتاج منك» بطاقة وحدة: العمليات الجديدة + اللي ناقص عشان تكتمل الأرقام (كانت بانر + بطاقة منفصلة)
+  h += alertCard(R, cur);
   if ((settings().placeCategories || []).some(id => st.get('categories', id)) && !S.placeLater) h += `<div class="banner w"><div>تصنيفات منتجات أضفتها قبل: اختر مكانها في قائمة التصنيفات الموحدة.</div><button class="btn" data-action="placeOpen">اختر</button></div>`;
   h += homeAlerts();
   // صرفك الأسبوعي
@@ -536,14 +554,14 @@ function vHome() {
     <div class="linkrow" data-action="go" data-view="spend">${ico('chart')}<span>جميع صرفياتك</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`;
   const ls = E.limitsStatus(st, cur, R);
   if (ls.length) h += `<div class="card"><h2 class="soft">حدود الصرف</h2>${limitBars(ls.slice(0, 4))}<div class="linkrow" data-action="go" data-view="limits">${ico('wallet')}<span>كل الحدود</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`;
-  h += alertCard(R, cur);
   // آخر العمليات
   const recent = st.all('transactions').slice().sort(sortTx).slice(0, 5);
   h += `<div class="card"><h2 class="soft">آخر العمليات</h2>${recent.map(t => txRow(t, true)).join('')}
     <div class="linkrow" data-action="allTxs">${ico('list')}<span>جميع العمليات</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`;
+  h += banners({ slim: true });
   return h;
 }
-// «تقريرك المالي غير مكتمل»: كل اللي يحتاج قرارك عشان تكتمل الأرقام
+// «يحتاج منك» (كان «تقريرك المالي غير مكتمل» قبل 1.9.0): كل اللي يحتاج قرارك عشان تكتمل الأرقام
 function alertCard(R, cur) {
   const st = store(), items = [];
   const unk = st.all('transactions').filter(t => t.transactionType === 'Unknown');
@@ -553,16 +571,19 @@ function alertCard(R, cur) {
   if (unc && unc.amount) items.push(`صرف بدون تصنيف هذي الدورة (${fmt(unc.amount)}). <a data-action="kpi" data-kind="uncategorized" data-p="cur">صنّفها</a>`);
   const ru = st.all('transactions').filter(isRoundUpUnknown).length;
   if (ru) items.push(`وجهة التقريب غير محددة (${cnt(ru, 'op')}). <a data-action="setRoundUp">حددها</a>`);
-  st.all('instruments').filter(i => i.instrumentOwner === 'unknown').forEach(i => items.push(`مالك «${esc(i.label)}» غير محدد، وعملياتها داخلة في إنفاقك مؤقتًا. <a data-action="editInstrument" data-id="${i.id}">حدده</a>`));
+  // 1.9.0: سؤال المالك يتجاوب بضغطة (حقي)، و«لا» تفتح التفاصيل (اسم صاحبها وهل تنحسب)
+  st.all('instruments').filter(i => i.instrumentOwner === 'unknown').forEach(i => items.push(`«${esc(i.label)}» حقك؟ <span class="qa"><button class="btn sm p" data-action="insMine" data-id="${i.id}">إيه حقي</button><button class="btn sm" data-action="editInstrument" data-id="${i.id}">لا</button></span>`));
   st.all('accounts').filter(a => a.type === 'unknown' && !a.autoCreated).forEach(a => items.push(`نوع «${esc(a.name)}» غير محدد. <a data-action="editAccount" data-id="${a.id}">حدده</a>`));
   st.all('imports').filter(i => i.balanceValidated === false).forEach(i => items.push(`كشف «${esc(i.filename)}» يحتاج مراجعة: الرصيد ما تطابق.`));
   const nd = mdReviews().length; // 1.8.0
   if (nd) items.unshift(`${nd === 1 ? 'عملية وحدة جات من مصدرين وفيها اختلاف' : cnt(nd, 'op') + ' جات من مصدرين وفيها اختلاف'}، تنتظر قرارك. <a data-action="mdGo">راجعها</a>`);
   const nr = openReviews().filter(r => r.kind !== 'merge_diff').length;
   if (nr) items.unshift(`${nr === 1 ? 'رسالة وحدة تحتاج' : nr === 2 ? 'رسالتان تحتاجان' : nr + ' رسائل تحتاج'} قرارك. <a data-action="go" data-view="reviewc">افتح المراجعة</a>`);
-  if (!items.length) return '';
-  const first = items.slice(0, 3), rest = items.slice(3);
-  return `<div class="card alertcard"><div class="row"><span class="ic">${ico('question')}</span><div style="flex:1;min-width:0"><div class="t">تقريرك المالي غير مكتمل</div><ul>${first.map(i => `<li>${i}</li>`).join('')}</ul>${rest.length ? `<details class="more" style="margin-top:0"><summary class="go">و${rest.length === 1 ? 'تنبيه واحد آخر' : rest.length === 2 ? 'تنبيهان آخران' : rest.length + ' تنبيهات أخرى'}</summary><ul>${rest.map(i => `<li>${i}</li>`).join('')}</ul></details>` : ''}</div></div></div>`;
+  const nU = E.unreviewedTxs(st).length; // 1.9.0: العمليات الجديدة صارت جزء من «يحتاج منك»
+  if (!items.length && !nU) return '';
+  const total = items.length + (nU ? 1 : 0);
+  const first = items.slice(0, nU ? 2 : 3), rest = items.slice(nU ? 2 : 3);
+  return `<div class="card alertcard"><div class="row"><span class="ic">${ico('question')}</span><div style="flex:1;min-width:0"><div class="t">يحتاج منك <span class="cntpill">${total}</span></div>${nU ? `<div class="nurow"><span>${nU === 1 ? 'عملية جديدة' : cnt(nU, 'op') + ' جديدة'} تحتاج نظرة</span><button class="btn p sm" data-action="flowResume">راجعها</button></div>` : ''}${first.length ? `<ul>` : ''}${first.map(i => `<li>${i}</li>`).join('')}${first.length ? `</ul>` : ''}${rest.length ? `<details class="more" style="margin-top:0"><summary class="go">و${rest.length === 1 ? 'تنبيه واحد آخر' : rest.length === 2 ? 'تنبيهان آخران' : rest.length + ' تنبيهات أخرى'}</summary><ul>${rest.map(i => `<li>${i}</li>`).join('')}</ul></details>` : ''}</div></div></div>`;
 }
 
 /* ---------- الدخل (مستقل عن الصرف) ---------- */
@@ -576,7 +597,7 @@ function vIncome() {
     ${row(`<span class="dir x">${ico('wallet')}</span>`, 'الفائض', money(R.surplus, R.surplus < 0 ? 'neg' : ''), null, `الدخل المؤكد − الإنفاق (${fmt(R.spend)})`)}</div>`;
   h += `<div class="card"><h2 class="soft">دخل الفترة</h2>${R.incomeItems.length ? R.incomeItems.map(id => st.get('transactions', id)).filter(Boolean).sort(sortTx).map(t => txRow(t, true)).join('') : '<div class="muted">ما فيه دخل مسجل في هذي الفترة.</div>'}</div>`;
   const ORD = { checking: 0, savings: 1, credit_card: 2, wallet: 3, unknown: 4, other: 5, cash: 6 };
-  const accs = E.accountBalances(st).filter(a => a.isMine !== false).sort((x, y) => (ORD[x.type] ?? 9) - (ORD[y.type] ?? 9));
+  const accs = E.accountBalances(st).filter(a => a.isMine !== false && !E.isNoAcc(a)).sort((x, y) => (ORD[x.type] ?? 9) - (ORD[y.type] ?? 9));
   h += `<div class="card"><h2 class="soft">كم معك (أرصدة حساباتك)</h2><p class="small muted">آخر رصيد معروف من الكشوف، والنقد من السحوبات ناقص اللي وضحت صرفه.</p><div class="accs flat">${accs.map(accCard).join('')}</div></div>`;
   return h;
 }
@@ -1086,7 +1107,7 @@ function vTeach() {
   let h = `<div class="card"><h2>ما تعرفت على هذا الكشف</h2><p class="small">حدد مرة وحدة وين كل معلومة، وبحفظها قالبًا للمرات الجاية.</p>
     <label class="f">نوع الكشف</label><div class="seg"><button class="${T.kind === 'account' ? 'on' : ''}" data-action="teachSet" data-k="kind" data-v="account">كشف حساب</button><button class="${T.kind === 'credit_card' ? 'on' : ''}" data-action="teachSet" data-k="kind" data-v="credit_card">كشف بطاقة ائتمانية</button></div>
     <label class="f">اسم البنك</label><input type="text" id="t_bank" value="${esc(T.bank || '')}" placeholder="مثال: مصرف الراجحي">
-    <label class="f">الحساب</label><select id="t_acc">${`<option value="__new">+ حساب جديد</option>` + store().all('accounts').filter(a => a.type !== 'cash').map(a => `<option value="${a.id}" ${a.id === T.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
+    <label class="f">الحساب</label><select id="t_acc">${`<option value="__new">+ حساب جديد</option>` + store().all('accounts').filter(a => a.type !== 'cash' && !E.isNoAcc(a)).map(a => `<option value="${a.id}" ${a.id === T.accountId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>
     <div id="t_newacc"><label class="f">اسم الحساب الجديد وآخر 4 أرقام</label><div class="btns" style="flex-wrap:nowrap"><input type="text" id="t_accname" placeholder="حساب الراجحي" style="flex:2"><input type="text" id="t_last4" placeholder="1234" inputmode="numeric" maxlength="4" style="flex:1"></div></div>
     <label class="f">صف العناوين (رقم)</label><input type="number" id="t_head" value="${T.headerRow + 1}" min="1" data-change="teachHead">
     <label class="f">أول صف للعمليات</label><input type="number" id="t_first" value="${T.firstRow + 1}" min="1">
@@ -1110,7 +1131,8 @@ function guessTeach(rows, forcedHeader) {
 /* ---------- الحسابات ---------- */
 function vAccounts() {
   const st = store();
-  let h = `<div class="card"><h2>الحسابات</h2><div class="list">${E.accountBalances(st).map(a => `<div class="it" data-action="editAccount" data-id="${a.id}">${icCircle(a.type === 'credit_card' ? { color: PAL.blue, icon: 'card' } : a.type === 'cash' ? { color: PAL.green, icon: 'cash' } : a.type === 'wallet' ? { color: PAL.violet, icon: 'wallet' } : { color: '#3A49D6', icon: 'bank' }, 's')}<div class="m"><div class="t">${esc(a.name)}</div><div class="s">${esc(a.bank || '')} · ${ACC_L[a.type]}${a.last4 ? ' · …' + a.last4 : ''}${a.isMine ? '' : ' · ليس لك'}${a.type !== 'credit_card' && a.type !== 'cash' ? ' · ' + LIQ_L[E.liquidityClassOf(a) || 'none'] : ''}</div></div>${a.balance == null ? '<span class="muted small">الرصيد غير معروف</span>' : num(a.type === 'credit_card' ? Math.abs(a.balance) : a.balance)}</div>`).join('') || '<div class="muted">لا توجد حسابات بعد.</div>'}</div>
+  const nTx = new Map(); st.all('transactions').forEach(t => nTx.set(t.accountId, (nTx.get(t.accountId) || 0) + 1));
+  let h = `<div class="card"><h2>الحسابات</h2><div class="list">${E.accountBalances(st).filter(a => !E.isNoAcc(a) || nTx.get(a.id)).map(a => E.isNoAcc(a) ? `<div class="it" data-action="accOpen" data-id="${a.id}">${icCircle({ color: PAL.gray, icon: 'question' }, 's')}<div class="m"><div class="t">${esc(a.name)}</div><div class="s">${cnt(nTx.get(a.id) || 0, 'op')} ما تعرف حسابها</div></div></div>` : `<div class="it" data-action="accOpen" data-id="${a.id}">${icCircle(a.type === 'credit_card' ? { color: PAL.blue, icon: 'card' } : a.type === 'cash' ? { color: PAL.green, icon: 'cash' } : a.type === 'wallet' ? { color: PAL.violet, icon: 'wallet' } : { color: '#3A49D6', icon: 'bank' }, 's')}<div class="m"><div class="t">${esc(a.name)}</div><div class="s">${esc(a.bank || '')} · ${ACC_L[a.type]}${a.last4 ? ' · …' + a.last4 : ''}${a.isMine ? '' : ' · ليس لك'}${a.type !== 'credit_card' && a.type !== 'cash' ? ' · ' + LIQ_L[E.liquidityClassOf(a) || 'none'] : ''}${a.autoCreated ? ' · من رسالة' : ''} · ${cnt(nTx.get(a.id) || 0, 'op')}</div></div>${a.balance == null ? '<span class="muted small">الرصيد غير معروف</span>' : num(a.type === 'credit_card' ? Math.abs(a.balance) : a.balance)}</div>`).join('') || '<div class="muted">لا توجد حسابات بعد.</div>'}</div>
     <div class="btns" style="margin-top:10px"><button class="btn" data-action="newAccount">+ حساب</button></div></div>`;
   h += cardPayCard(); // 1.8.2
   h += `<div class="card"><h2>أدوات الدفع</h2><p class="small muted">الأداة اللي مالكها غير محدد تنحسب في إنفاقك مؤقتًا مع علامة، وتقدر تستبعدها إذا طلعت لشخص ثاني.</p><div class="list">${st.all('instruments').map(i => { const a = accOf(i.accountId); return `<div class="it" data-action="editInstrument" data-id="${i.id}">${icCircle({ color: i.instrumentOwner === 'unknown' ? PAL.yellow : PAL.blue, icon: i.kind === 'cash' ? 'cash' : 'card' }, 's')}<div class="m"><div class="t">${esc(i.label)}</div><div class="s">${esc(a ? a.name : '')} · المالك: ${OWNER_L[i.instrumentOwner]}${i.includeInPersonalSpend === false ? ' · خارج مصروفك' : ''}</div></div>${i.instrumentOwner === 'unknown' ? '<span class="b w">غير محدد</span>' : ''}</div>`; }).join('') || '<div class="muted">لا يوجد.</div>'}</div></div>`;
@@ -1326,7 +1348,7 @@ function vReport() {
   h += `<h2>غير المصنف</h2><table><thead><tr><th>التاريخ</th><th>البيان</th><th>الاتجاه</th><th class="n">المبلغ</th></tr></thead><tbody>${ruN.length ? `<tr><td>—</td><td>تقريب (${cnt(ruN.length, 'op')}، الوجهة غير معروفة)</td><td>خارج</td><td class="n">${num(E.round2(ruN.reduce((s, t) => s + t.grossAmount, 0)))}</td></tr>` : ''}${unc.filter(t => !isRoundUpUnknown(t)).map(t => `<tr><td>${fdate(t.transactionDate)}</td><td>${esc(txTitle(t))}</td><td>${t.direction === 'out' ? 'خارج' : 'داخل'}</td><td class="n">${num(t.grossAmount)}</td></tr>`).join('')}${!unc.length ? '<tr><td colspan="4">لا يوجد</td></tr>' : ''}</tbody></table>`;
   h += `<h2>أكثر المحلات</h2><table><thead><tr><th>المحل</th><th class="n">عدد العمليات</th><th class="n">المبلغ</th></tr></thead><tbody>${R.topMerchants.slice(0, 15).map(m => `<tr><td>${esc(E.merchantName(st.get('merchants', m.merchantId)))}</td><td class="n"><span class="num">${m.count}</span></td><td class="n">${num(m.amount)}</td></tr>`).join('') || '<tr><td colspan="3">لا يوجد</td></tr>'}</tbody></table>`;
   h += `<h2>أعلى العمليات</h2><table><thead><tr><th>التاريخ</th><th>البيان</th><th>التصنيف</th><th class="n">المبلغ</th></tr></thead><tbody>${rowsTx(R.topTx.slice(0, 10).map(x => x.id), t => E.spendEffect(t) + E.feeOf(t))}</tbody></table>`;
-  h += `<h2>الحسابات</h2><table><thead><tr><th>الحساب</th><th>النوع</th><th>آخر رصيد معروف</th><th class="n">الرصيد</th></tr></thead><tbody>${E.accountBalances(st).map(a => `<tr><td>${esc(a.name)}</td><td>${ACC_L[a.type]}</td><td>${a.balanceDate ? fdate(a.balanceDate, true) : '—'}</td><td class="n">${a.balance == null ? '—' : num(a.type === 'credit_card' ? Math.abs(a.balance) : a.balance) + (a.type === 'credit_card' && a.balance ? (a.balance > 0 ? ' مستحق' : ' لصالحك') : '')}</td></tr>`).join('')}</tbody></table>`;
+  h += `<h2>الحسابات</h2><table><thead><tr><th>الحساب</th><th>النوع</th><th>آخر رصيد معروف</th><th class="n">الرصيد</th></tr></thead><tbody>${E.accountBalances(st).filter(a => !E.isNoAcc(a)).map(a => `<tr><td>${esc(a.name)}</td><td>${ACC_L[a.type]}</td><td>${a.balanceDate ? fdate(a.balanceDate, true) : '—'}</td><td class="n">${a.balance == null ? '—' : num(a.type === 'credit_card' ? Math.abs(a.balance) : a.balance) + (a.type === 'credit_card' && a.balance ? (a.balance > 0 ? ' مستحق' : ' لصالحك') : '')}</td></tr>`).join('')}</tbody></table>`;
   h += `<h2>مقارنة بالفترة السابقة (${fperiod(prevP)})</h2>`;
   if (P.coverage.notes.length) h += `<p class="small"><b>ملاحظة:</b> قد تكون بيانات الفترة السابقة غير مكتملة: ما فيه كشف يغطي ${covTxt(P.coverage.notes)}. رسائل البنك يمكن غطت هالأيام.</p>`;
   if (!P.txCount) h += `<p class="small">لا توجد بيانات للفترة السابقة.</p>`;
@@ -1390,7 +1412,13 @@ function vMethods() {
   <li><b>سداد البطاقات الائتمانية</b>: أصل السداد اللي ما ينحسب. (1.8.2) السداد اللي ينحسب صرف (اخترت له كذا، أو ما قررت لبطاقته للحين) ما يطلع هنا: هو داخل «الإنفاق الحقيقي».</li>
   <li><b>سلف لأشخاص</b>: السلفة اللي عطيتها (سدادها لك ما ينعد لأنه مو فلوس طالعة).</li></ul>
   <p>الأرقام نفس أرقام «صرفياتك» لنفس الفترة بالضبط (سطور «أرقام أكثر» هناك باقية). ما فيه مجموع كلي لأن الأنواع أسبابها مختلفة. استرداد شراء مستبعد يتبع سبب شرائه ويطرح من مجموعه. المحذوفة ما تدخل (ما لها وجود في أي رقم)، إلا استرداد مربوط بشراء حذفته: ينعد تحت «لا تحسبها في الصرف» بالسالب (ينقص المجموع) لين ترجّع الشراء أو تفك الربط، مثل ما هو في «صرفياتك». والتحويل اللي له طرف واحد بس (غير مكتمل الربط) ينعد بطرفه الموجود. واللي ينتظر قرارك في «المراجعة» ما يطلع هنا.</p>
-  <h3 id="m-newcard">بطاقة أو حساب جديد من رسالة</h3><p>رسالة ببطاقة (أو حساب) ما يعرفها التطبيق تنحفظ مباشرة على «بطاقة …XXXX» مؤقتة، مالكها غير محدد، وتنحسب في صرفك بعلامة. أول ما تطلع لك عمليتها («عملية جديدة») يجي فوقها سؤال «بطاقة جديدة: لمن؟»: لي، أو لشخص ثاني (ما تنحسب). إذا استوردت بعدين كشفًا فيه نفس البطاقة أو الحساب، عملياتها تنقارن مع أسطر الكشف وقت الاستيراد كأنها على نفس الحساب (بنفس قواعد منع التكرار): المطابق يندمج (ولو بينهم اختلاف ينتظر قرارك في «المراجعة»، 1.8.0)، والمشكوك فيه يطلع لك «تكرار محتمل» في مراجعة الاستيراد. بعد الاعتماد تنتقل للحساب الحقيقي، وتصنيفك وقرارك على البطاقة يبقون. رسالة ما فيها بطاقة ولا حساب أبدًا تسألك «أي حساب؟».</p>
+  <h3 id="m-newcard">بطاقة أو حساب جديد من رسالة</h3><p>رسالة ببطاقة (أو حساب) ما يعرفها التطبيق تنحفظ مباشرة على «بطاقة …XXXX» مؤقتة، مالكها غير محدد، وتنحسب في صرفك بعلامة. أول ما تطلع لك عمليتها («عملية جديدة») يجي فوقها سؤال «بطاقة جديدة: لمن؟»: لي، أو لشخص ثاني (ما تنحسب). إذا استوردت بعدين كشفًا فيه نفس البطاقة أو الحساب، عملياتها تنقارن مع أسطر الكشف وقت الاستيراد كأنها على نفس الحساب (بنفس قواعد منع التكرار): المطابق يندمج (ولو بينهم اختلاف ينتظر قرارك في «المراجعة»، 1.8.0)، والمشكوك فيه يطلع لك «تكرار محتمل» في مراجعة الاستيراد. بعد الاعتماد تنتقل للحساب الحقيقي، وتصنيفك وقرارك على البطاقة يبقون. رسالة ما فيها بطاقة ولا حساب أبدًا تسألك «أي حساب؟» (وفيها «بدون حساب» من 1.8.9). <b>(1.8.9)</b> لو طلع الحساب المؤقت غلط (مثل رقم حساب المستفيد انقرأ على إنه حسابك): غيّر حساب عملياته من «تغيير» جنب الحساب في العملية، وأول ما يفضى تمامًا ينحذف لحاله هو وأداته (لو له عمليات في «المحذوفة» تحذفه بيدك من صفحته).</p>
+  <h3 id="m-noacc">«بدون حساب»، وتغيير حساب العملية، وحذف الحساب (1.8.9)</h3><ul>
+  <li><b>«بدون حساب»</b>: لعملية ما تعرف حسابها. تختاره في «أي حساب؟»، أو تنقل له عملية. تنحسب في صرفك عادي، وما لها رصيد ولا تطلع في السيولة. في منع التكرار تتقارن مع عمليات أي حساب بنفس القواعد: لو رفعت كشف فيه نفس العملية (والأدلة تكفي) تندمج معه وتاخذ حسابه، وتصنيفك يبقى. لو سطر الكشف ما فيه اسم ولا رقم يربطه (بعض البنوك تكتب «حوالة» بس) ما يتأكد إنها نفسها، فتقدر تنقلها بيدك ويسألك «نفس العملية؟». يطلع في «الحسابات» بس لو عليه عمليات، وينشال لحاله لما يفضى.</li>
+  <li><b>تغيير حساب العملية</b>: «تغيير» جنب الحساب في نافذة العملية ← تختار الحساب (أو «بدون حساب») ← «انقلها». تصنيفها وأغراضها ومدينتها وملاحظتها تبقى، وأداة الدفع تصير أداة الحساب الجديد بنفس آخر 4 (وإلا بدون أداة)، ورصيد رسالتها (لو فيها) يمشي على الحساب الجديد. العملية اللي جات من كشف ما يتغير حسابها (الكشف يثبته)، ولا عمليات المحفظة النقدية. لو في الحساب الجديد عملية بنفس المبلغ والاتجاه وقريبة في التاريخ (بدون تعارض في الوقت أو البطاقة، والرسالة مع رسالة ثانية = عمليتين) يسألك: «نفس العملية: ادمجها» أو «عمليتان منفصلتان». الدمج بنفس قاعدة الدمج: لو بينهم اختلاف (محل، تاريخ، نوع) تنتظر قرارك في «اختلاف بين مصدرين» وما تنحسب مرتين. الحساب اللي غيّرته بيدك ما تغيّره الصيغة بعدين.</li>
+  <li><b>صفحة الحساب</b>: تضغط الحساب في «الحسابات»: «عملياته» (صفحة العمليات مفلترة عليه)، و«تعديل»، و«حذف الحساب» لو فاضي.</li>
+  <li><b>حذف الحساب</b>: يطلع بس للحساب اللي ما عليه ولا عملية، ولا عملية تنتظر قرارك في «المراجعة» عليه، ولا مربوط فيه تحويل بين حساباتك، ولا كشوف مستوردة له، ولا قالب كشف، ولا قاعدة، ولا التزام متكرر مؤكد، ولا هو وجهة التقريب. ينحذف هو وأدوات الدفع اللي تتبعه وأرصدته المحفوظة. عملياته اللي في «المحذوفة» تنتقل لـ«بدون حساب» وتقدر ترجّعها. الحساب اللي انضاف تلقائي من رسالة (و«بدون حساب») ينحذف لحاله لما يفضى تمامًا بالنقل أو الدمج. لو له عمليات في «المحذوفة» يبقى (عشان لو رفعت كشف فيه وحدة منها يعرف إنك حذفتها قبل)، وتحذفه بيدك. المحفظة النقدية ما تنحذف.</li>
+  <li><b>تعديل الصيغة والحساب</b>: لو عدّلت صيغة وتغيّر فيها الحساب (مثل شلت «آخر 4 للحساب»)، والعملية على حساب انضاف تلقائي من الرقم، أو على حساب رقمه صار «حساب المستفيد/المرسل»، أو الرقم الجديد يودّي لحساب ثاني، الرسائل السابقة تطلع في «الرسائل السابقة» ومكتوب «الحساب»: الحساب الجديد من الرسالة، أو لو الرسالة ما فيها رقم حسابك تختار حساب كل وحدة من «أختار بيدي» (اختيار الحساب يحدد الرسالة، واللي ما تختار لها تصير «بدون حساب»، واختيارك ينحفظ على الرسالة). «على الكل» و«من تاريخ» يحطون هذي الرسائل «بدون حساب»، والنافذة تنبهك قبل. العملية اللي انحفظت على حسابك الحقيقي بدون رقم في الرسالة (مثل الراتب لما عندك حساب جاري واحد) ما تتغير من الصيغة، حتى لو أضفت حسابات بعدين. لو في الحساب الجديد سطر يشبهها بدليل قوي (حاسم أو 90+) تندمج مثل الكشف، وإلا تطلع «يمكن نفس العملية» في «المراجعة» وتقرر.</li></ul>
   <h3 id="m-kind">نوع التحويل الطالع</h3><p>على كل تحويل طالع (أو عملية خارجة نوعها غير معروف) ثلاث أزرار: «صرف»، «بين حساباتي»، «سداد بطاقة». إذا للتحويل رقم حساب معروف، الاختيار ينحفظ على بصمة رقم الحساب (مو على الاسم) ويتطبق على تحويلاته السابقة والجاية، ما عدا اللي غيرت نوعها أو صنفتها بنفسك لعملية وحدة. «بين حساباتي» يضيف الحساب لحساباتك. «بين حساباتي» و«سداد بطاقة» ما ينحسبون صرف. <b>(1.8.2)</b> سداد البطاقة المقروء من رسالة أو كشف (الطرف الطالع من حسابك) ما تطلع عليه هالأزرار؛ له خياره (تحت). والتحويل اللي تعلّمه «سداد بطاقة» من هنا يبقى على اختيارك هذا.</p>
   <h3 id="m-cardpay">سداد البطاقة الائتمانية: ينحسب صرف أو لا (1.8.2)</h3><p>سداد البطاقة (الطرف الطالع من حسابك) له حالتين: <b>ما ينحسب</b> (نوعه «سداد بطاقة»: مشتريات البطاقة تجي للتطبيق وانحسبت وقت الشراء، فلو انحسب السداد ينحسب نفس المبلغ مرتين)، أو <b>ينحسب</b> (نوعه «دفع»: مشتريات البطاقة ما تجي للتطبيق، فالسداد نفسه هو الصرف، تحت تصنيفه). اللي يتغير نوع العملية بس؛ مبلغها وتاريخها وحسابها ما يتغيرون.</p><ul>
   <li><b>الخيار على البطاقة</b>: ينحفظ على آخر 4 أرقام منها، في «الحسابات» ← «بطاقات تسددها»: «ما ينحسب صرف»، «ينحسب صرف»، أو «يسألك مع كل سداد». البطاقات هناك: بطاقاتك الائتمانية المسجلة في «الحسابات»، وأي رقم بطاقة جا في سداد (رسالة أو كشف) حتى لو البطاقة مو مسجلة، وأي رقم حفظت له خيار أو تصنيف من قبل. السدادات اللي ما فيها رقم البطاقة (مثل «تسوية بطاقة» في كشف الحساب) لها خيار واحد مشترك.</li>
@@ -1440,14 +1468,14 @@ function vMethods() {
   <li><b>الصيغ الثابتة (1.7.1): بدون تخمين</b>. الرسالة تنقرأ بس إذا طابقت <b>صيغة معتمدة</b> بالضبط: نفس عدد السطور، ونفس الكلام الثابت بنفس الترتيب. سطر زايد أو كلمة ثابتة جديدة (مثل «رسوم» أو «المبلغ المستحق») = شكل جديد. المطابقة: الحروف الكبيرة والصغيرة سوا، أ/ا/إ/آ وة/ه وى/ي سوا، وعدد المسافات ما يفرق (بس المسافة بين الكلمة والمتغير لازم تكون موجودة: «من» ما تطابق «منتهية»). الأرقام اللي ما حددتها متغير تعتبر متغيرة من نفسها (أي رقم يطابق أي رقم)، وكذلك نجوم الإخفاء. الصيغة لبنكها (المرسل)، والرسالة الملصوقة بدون بنك تجرّب صيغ كل البنوك.</li>
   <li><b>حدود المتغيرات (عشان ما يمر شي بالغلط)</b>: اسم المحل أو المستفيد ما يبلع كلام زايد فيه مبلغ بعملة (مثل «… رسوم SAR 5.00»): شكل جديد. «نص يتغير» = نفس عدد الكلمات اللي حددتها. الرسالة اللي فيها «مرفوضة / فشل / لم تتم» ما تطابق صيغة مثالها ما فيه هالكلام. المبلغ: أرقام بفواصل آلاف صحيحة، ولازم بالريال (مبلغ بعملة أجنبية بدون مقابل بالريال ما يتعرّف صيغة: أدخله يدويًا). التاريخ: لازم بنفس ترتيب وشكل مثال الصيغة، وإلا «ما قدرت أقرأ». الرسوم «داخل المبلغ» أكبر من المبلغ = «ما قدرت أقرأ». لو أكثر من صيغة تطابق الرسالة: الأدق (اللي نصها الثابت أطول) تغلب. سطر أطول من 300 حرف ما يطابق أي صيغة. والشكل له صيغة وحدة لكل بنك: لو عرّفته مرة ثانية يعتبر تعديل.</li>
   <li><b>شكل جديد</b> (أي رسالة ما لها صيغة، حتى اللي ما فيها مبلغ): تنتظر في «المراجعة» بثلاثة أزرار: «عملية: عرّف الصيغة»، «معلومات ولا تسألني عن هالشكل» (تنحفظ صيغة معلومات، واللي بنفس الشكل بعدها تنحفظ معلومات بدون سؤال)، «معلومات هالمرة بس». الرسائل المنتظرة اللي بنفس الشكل تطلع بطاقة وحدة وقرارها واحد. «مو بنك: تجاهل رسائله» للمرسل كله. الرسالة اللي فيها رمز محتمل ما لها «ولا تسألني» (عشان ما تنحفظ الرموز الجاية): «رسالة رمز (احذف نصها)» أو «معلومات هالمرة بس».</li>
-  <li><b>تعريف الصيغة</b>: تختار نوع العملية وتأشّر في الرسالة على المتغيرات: المبلغ (مطلوب)، والمحل أو المستفيد أو المرسل، آخر 4 للبطاقة وللحساب، الرصيد، الرسوم، التاريخ، الوقت، وسيلة الدفع، و«نص يتغير» (كلام يتغير وما يهمك مثل رقم مرجع). تجيك معبّاة باقتراح التطبيق (من القارئ العام وكلمات القراءة) وأنت تصحح وتعتمد؛ الاقتراح ما ينحفظ منه شي لين تعتمد. التاريخ الملتبس (مثل 05/09/26) تختار ترتيبه مرة وينحفظ مع الصيغة. المتغير الرقمي داخل كلمة (مثل «**1234» أو «SAR250.00») ياخذ الرقم بس والباقي نص ثابت. اللي ما حددته ما ينقرأ: العملية بدون محل إذا ما أشّرت على المحل (ما يعتبر ناقص)، والتاريخ إذا ما أشّرت عليه من أول تاريخ في الرسالة بترتيب «شكله» (وإلا يوم وصولها)، والوقت من أول وقت مكتوب. وسيلة الدفع لرسالة الشراء أو الاسترداد من «كلمات قراءة الرسائل» (Apple Pay، أونلاين، وإلا نقاط بيع) إذا ما حددتها.</li>
+  <li><b>تعريف الصيغة</b>: تختار نوع العملية وتأشّر في الرسالة على المتغيرات: المبلغ (مطلوب)، والمحل أو المستفيد أو المرسل، آخر 4 للبطاقة وللحساب، الرصيد، الرسوم، التاريخ، الوقت، وسيلة الدفع، و«نص يتغير» (كلام يتغير وما يهمك مثل رقم مرجع). تجيك معبّاة باقتراح التطبيق (من القارئ العام وكلمات القراءة) وأنت تصحح وتعتمد؛ الاقتراح ما ينحفظ منه شي لين تعتمد. <b>(1.8.9) الحوالة الصادرة أو الواردة</b> متغيراتها بمجموعات: «المبلغ» (المبلغ والرسوم)، و«من» و«إلى» (أنت: آخر 4 لحسابك ولبطاقتك والرصيد · الطرف الثاني: اسمه و«آخر 4 لحسابه»)، و«الوقت» (التاريخ والوقت). رقم حساب المستفيد (أو المرسل) غير رقم حسابك: الاقتراح يحط الرقم اللي بعد اسم المستفيد («لـ فلان … لحساب *1234») في «آخر 4 لحساب المستفيد»، مو في حسابك. التاريخ الملتبس (مثل 05/09/26) تختار ترتيبه مرة وينحفظ مع الصيغة. المتغير الرقمي داخل كلمة (مثل «**1234» أو «SAR250.00») ياخذ الرقم بس والباقي نص ثابت. اللي ما حددته ما ينقرأ: العملية بدون محل إذا ما أشّرت على المحل (ما يعتبر ناقص)، والتاريخ إذا ما أشّرت عليه من أول تاريخ في الرسالة بترتيب «شكله» (وإلا يوم وصولها)، والوقت من أول وقت مكتوب. وسيلة الدفع لرسالة الشراء أو الاسترداد من «كلمات قراءة الرسائل» (Apple Pay، أونلاين، وإلا نقاط بيع) إذا ما حددتها.</li>
   <li><b>الرسوم في الصيغة</b>: متغير اختياري. إذا حددتها تختار: «داخل المبلغ» (المبلغ اللي أشّرت عليه شاملها: العملية = المبلغ) أو «فوق المبلغ» (العملية = المبلغ + الرسوم). وينحفظ مع الصيغة. إذا المبلغ + الرسوم يساوي رقم ثالث مكتوب في الرسالة، الاقتراح «فوق المبلغ». إذا ما حددت الرسوم: العملية بالمبلغ اللي أشّرت عليه بس. والرسوم في كل الأحوال تنحسب مع عمليتها على تصنيفها (1.7.0).</li>
   <li><b>طابقت صيغة ومتغير ما انقرأ</b> (مثل تاريخ غير صالح): تروح المراجعة «ما قدرت أقرأ الرسالة» وتعدّل الصيغة أو تدخلها يدويًا.</li>
   <li><b>صفحة «الصيغ»</b> (في «المزيد»): كل صيغة مع مثال وقراءته وعدد الرسائل اللي تطابقها. تعدّلها أو تحذفها (الحذف ما يغيّر العمليات المحفوظة، والرسائل الجاية بنفس الشكل ترجع تسألك). بعد أي تعريف أو تعديل، إذا فيه رسائل سابقة تطابق الصيغة وقراءتها تختلف (أو كانت «معلومات» وبتصير عمليات) يسألك: <b>من الحين وطالع</b>، <b>على الكل</b>، <b>من تاريخ تحدده</b>، أو <b>أختار بيدي</b> (1.8.0). زر «عرض الرسائل السابقة» يفتح صفحة فيها الرسائل اللي قراءتها بتتغير بس: كل رسالة ببطاقة فيها تاريخها وأول سطر (وتنفتح على النص كامل)، القراءة الحالية، والقراءة بالصيغة المعدلة واللي بيتغير ملوّن. المربعات فاضية وفوق «حدد الكل»، و«طبّق على المحدد» يعدّل المحددة بس والباقي يبقى مثل ما هو. وترجع لها أي وقت من صفحة الصيغة (زر «الرسائل السابقة») ما دام فيه رسائل قراءتها تختلف. التصحيح يمس اللي انقرأ من الرسالة بس (النوع، المبلغ والرسوم، الاسم، وسيلة الدفع، الرصيد، والتاريخ إذا الصيغة تحدده وأنت ما حددته بيدك)، وتصنيفك وأغراضك ومدينتك وملاحظاتك تبقى؛ والعملية المدموجة مع كشف يتصحح فيها وسيلة الدفع والاسم الناقص بس. العملية ما تنحذف أبدًا. <b>(1.8.1) لو القراءة الجديدة تغيّر المبلغ</b>: الرسالة تطلع في القائمة (حتى لو عمليتها مربوطة بكشف واختلافها مبلغ بس)، وما تتعدل بـ«على الكل» ولا «من تاريخ»: لازم تحددها بيدك من «أختار بيدي». عملية من الرسالة بس: مبلغها يتحدث، وينكتب في «سجل التعديلات» ومعه مبلغها السابق («كان …»). عملية مربوطة بمصدر ثاني (كشف أو إدخال): مبلغها الحالي يبقى محسوب، وتطلع «اختلاف بين مصدرين» للمبلغ وتختار: خل الحالي، خذ قراءة الرسالة، أو «هذي عمليتين مختلفتين» (الرسالة تطلع عملية لحالها). <b>والأثر غير المباشر ينكتب في بطاقة الرسالة قبل التطبيق</b>: لو المحل أو النوع الجديد بيغيّر تصنيف العملية (من أي تصنيف لأي تصنيف)، أو بيخلي موقعها متجاهل (المحل الجديد موقعه متجاهل). المحمي دايم: تصنيفك اليدوي أو اللي بقاعدة، المدينة المعتمدة (تبقى حتى لو المحل الجديد موقعه متجاهل)، الأغراض، المجموعات والمجموعة الفرعية اليدوية، الملاحظات، الضرورة والالتزام، «لا تحسبها في الصرف»، والتاريخ والنوع والمحل اللي حددتهم بيدك.</li>
   <li><b>أشكال رسائلك السابقة (ترقية 1.7.1)</b>: رسائلك المحفوظة تجمعت حسب شكلها، وكل شكل طلع في «الصيغ» ينتظر اعتمادك مع مثال وقراءته السابقة: «اعتمد»، «عدّل»، «هذي معلومات»، أو «تجاهل الشكل». رسائل العمليات كلها، ورسائل «المعلومات» اللي فيها مبلغ أو تكرر شكلها (المعلومة اللي بدون مبلغ وجات مرة وحدة، مثل إعلان، ما تطلع). لين تعتمد الشكل، رسائله الجديدة تنتظر في «المراجعة» وتنعالج كلها أول ما تعتمده. صيغ ما قبل 1.7.1 والقارئ العام صاروا للاقتراح بس.</li>
   <li><b>بطاقة ائتمانية (1.7.1)</b>: شراء أو سحب أو استرداد ببطاقة ائتمانية (مكتوب في الرسالة «بطاقة ائتمانية» أو credit card، ومو مدى) معروفة ينحفظ على البطاقة نفسها حتى لو الرسالة فيها رقم الحساب الجاري المربوط. والبطاقة الائتمانية اللي ما يعرفها التطبيق تتسجل «بطاقة …XXXX» مؤقتة، مو على الحساب الجاري (ورصيد هالرسائل ما يؤخذ: المتاح في البطاقة مو رصيد الحساب).</li>
   <li><b>تاريخ العملية</b>: أول تاريخ في نص الرسالة، ويُقرأ بترتيب «شكله» المحفوظ (سنة-شهر-يوم أو يوم-شهر-سنة أو شهر-يوم-سنة). الشكل = نوع أجزاء التاريخ والفاصل بينها، وموضع الوقت، والكلمة اللي قبله، مثل «في 19:03 26-09-28». <b>(1.6.2) الأشكال لكل بنك</b>: البنك الجديد ما ياخذ ترتيب بنك ثاني حتى لو شكل تاريخه نفسه (مثلًا «05-09-26» عند بنك يوم-شهر-سنة ما ينقرأ 2005)، والرسائل الملصوقة بدون بنك لها الأشكال العامة. أول مرة يجي شكل جديد يسألك التطبيق دائمًا ويعرض التواريخ المحتملة، والرسالة (ملصوقة أو من الصندوق) تنتظر في المراجعة ما تنحفظ لين تجاوب. إذا طلع التاريخ بعد وقت وصول الرسالة أو لصقها بأكثر من يوم: مراجعة لهذي الرسالة بس، والترتيب المحفوظ ما يتغير. <b>(1.6.2) التاريخ القديم</b>: رسالة من الصندوق تاريخها أقدم من وقت وصولها بأكثر من يومين (غالبًا قراءة غلط) تروح المراجعة «تاريخ أقدم من وصول الرسالة» وتختار تاريخها؛ الملصوقة ما ينطبق عليها. تغيير ترتيب شكل من «الإعدادات» يصحح تاريخ العمليات اللي جا تاريخها آليًا من نفس الشكل فقط، وما يغيّر تاريخ حددته بنفسك ولا عملية أصلها كشف. الصيغة المتعلّمة اللي فيها حقل تاريخ تستخدم ترتيبها هي. إذا الرسالة ما فيها تاريخ: رسالة الصندوق تاخذ تاريخ استلامها، والملصوقة تروح المراجعة لين تحدد تاريخها. وقت الاستلام ما يعتبر وقت العملية. <b>(1.7.0) رسائل آخر الليل</b>: بعض البنوك (مثل الإنماء بعد حوالي 8:30 الليل) تكتب تاريخ اليوم الجاي. إذا التاريخ المكتوب = يوم وصول الرسالة + 1 (بتوقيت السعودية)، العملية تنحفظ على يوم الوصول والوقت يبقى نفسه (رسائل الصندوق واللصق بنفس الليلة). بعد يومين أو أكثر = مراجعة مثل قبل. العمليات القديمة اللي انحفظت على اليوم الجاي تصححت مع التحديث (اللي تاريخها من رسالتها بس، مو اللي حددته بنفسك ولا اللي فيها كشف)، وتلقاها خطوة في «سجل التعديلات». الرسالة اللي لصقتها بعد أيام ما ينعرف إنها من هالنوع. صيغة متعلّمة تاريخها في المستقبل وما لها شكل تاريخ معروف: تروح المراجعة «حدد التاريخ».</li>
-  <li><b>المستفيد</b>: بالبصمة (الآيبان أو رقم الحساب قبل إخفائه)، أو آخر 4 أرقام مع الاسم مطابق تمامًا. ما فيه مطابقة تقريبية لأسماء الأشخاص.</li>
+  <li><b>المستفيد</b>: بالبصمة (الآيبان أو رقم الحساب قبل إخفائه)، أو آخر 4 أرقام مع الاسم مطابق تمامًا. ما فيه مطابقة تقريبية لأسماء الأشخاص. <b>(1.8.9)</b> الحوالة اللي فيها اسم المستفيد وآخر 4 لحسابه بس (رقم مخفي مثل «*1234») يتسجل لها مستفيد بالاسم بالضبط وآخر 4، فتصنيفك لحوالته («كل تحويلاتك له») يتطبق على حوالاتك الجاية لنفس الاسم ونفس الحساب. اسم مختلف ولو بحرف = مستفيد ثاني.</li>
   <li><b>منع التكرار</b>: رقم الطلب هو المفتاح؛ رسالة محفوظة سابقًا ما تنعالج مرة ثانية (يتأكد استلامها فقط). <b>(1.8.1) «مكررة تلقائيًا» بدليل حاسم بس</b>: (أ) نفس رقم الطلب؛ (ب) نفس النص بالضبط ووحدة منهم نسخة لصقتها بيدك (من رسالة محفوظة، أو لصقتها مرة ثانية بعدين)؛ (ج) نفس اليوم والدقيقة والمبلغ والحساب ومعها نفس الرصيد بعد العملية (أو مرجع موثوق). هذي تنحسب مرة وحدة وتطلع في «المراجعة» تحت «مكررة تلقائيًا» ومعها «مو مكررة» لو كانت عمليتين، إلا إذا الرسالة السابقة تجاهلتها أو كانت معلومات فقط (ما سوّت عملية). <b>المتشابهة بدون دليل حاسم</b> (رسالتين بنفس النص وصلت كل وحدة لحالها من الصندوق، أو تكررت في نفس اللصقة، أو نفس اليوم والدقيقة والمبلغ والحساب والمحل بدون رصيد): الثنتين تنحسبون عمليتين، وتطلع «تكرار محتمل» وتختار «عمليتان مختلفتان» أو «نفس الرسالة: احسبها مرة وحدة» (تنشال العملية اللي من رسالتها بس، وملاحظتك وتصنيفك عليها ينتقلون للباقية، وترجعها من «مو مكررة»؛ ولو كل وحدة من العمليتين انربطت بسطر في الكشف فهم عمليتين أكيد وما ينسأل عنهم). مثال: قهوتين بـ15 ريال من نفس المحل بنفس الدقيقة = عمليتين. والرسالة اللي ما فيها تاريخ مكتوب (مثل رسم يتكرر كل يوم بنفس النص) تنقارن بنصها مع رسائل نفس يوم الوصول بس: نفس النص في يوم ثاني عملية جديدة عادية. مقابل عملية محذوفة: الدليل الحاسم بس يسألك («عملية حذفتها قبل»)، والمتشابهة تنحفظ عملية جديدة. مع التحديث: الرسائل اللي انحسبت «مكررة تلقائيًا» قبل بدون دليل حاسم ترجع تطلع في «المراجعة» («مكررة بدون دليل حاسم») وتبقى مو محسوبة لين تقرر. قرارك في المراجعة (عالجها، الحساب، التاريخ) ينحفظ على الرسالة، فما ينسأل مرة ثانية لو احتاجت مراجعة ثانية. المطابقة مع عمليات الكشف والإدخال اليدوي بنفس نقاط الكشوف: دليل حاسم أو 90+ دمج، 65–89 أو تعادل مراجعة (ما تنحسب لين تقرر)، أقل مستقلة. ومع عملية من رسالة ثانية: ما فيه مطابقة (عمليتان). الاتصال بالصندوق ينتظر لين 60 ثانية، وتأكيد الاستلام يتعاد مرة وحدة تلقائيًا إذا ما رجع رد.</li>
   <li><b>لما يوصل الكشف بعد الرسالة</b>: يندمج معها ويكمّل الناقص بس (الرسوم اللي ما ذكرتها الرسالة، تاريخ القيد، الرصيد، المرجع، المستفيد لو ناقص). قيم الرسالة ما تتغير، وتصنيفك يبقى. ولو فيه اختلاف (محل، تاريخ، نوع) ينتظر قرارك في «المراجعة» (1.8.0).</li>
   <li><b>(1.8.0) الرسالة والكشف مصدرين سوا</b>: انشال تنبيه «البيانات ناقصة»، والمقارنة ما عادت تنتظر الكشف.</li>
@@ -1458,12 +1486,12 @@ function vMethods() {
   <h3 id="m-banks">البنوك</h3><p>البنك = اسم المرسل اللي يرسله الاختصار (رسالة توصل بدون اسم مرسل ما تنحسب على بنك: صيغها وأشكال تواريخها عامة، وصفحة «البنوك» تنبهك). صفحة «البنوك» في «المزيد» فيها كل مرسل وصلت منه رسائل: تسميه (الإنماء، الراجحي…)، وتشوف صيغه المعتمدة وأشكال تواريخه، وتدمج مرسلين في بنك واحد لو البنك غيّر اسم المرسل (نفس الصيغ والأشكال؛ وتقدر تفك الدمج). <b>(1.7.1)</b> سؤال «اعتمد القراءة لهالبنك» انشال: اعتماد الصيغة يغني عنه.</p>
   <p><b>مرسل متجاهل</b> («مو بنك: تجاهل رسائله»، من البطاقة في المراجعة أو من صفحة البنك)، مثل STC لما يرسل تأكيد شراء بعد رسالة البنك: رسائله تنحفظ «من مرسل متجاهل» بنصها بدون عمليات، والمعلّقة منه في المراجعة تنقفل بنفس الطريقة، والعمليات المحفوظة ما تتغير. رسائل الرمز منه تنحذف بدون نص مثل دايم. «إلغاء التجاهل» يسألك إذا تعيد قراءة رسائله المحفوظة (اللي لها صيغة معتمدة تنحفظ، والباقي ينتظر في «المراجعة»).</p>
   <h3 id="m-update">التحديثات (1.6.2)</h3><p>كل ما ترجع للتطبيق (وكل نص ساعة وهو مفتوح) يسأل الموقع عن نسخة جديدة. «فحص التحديثات» في الإعدادات يعرض نسختك وآخر نسخة على الموقع، وإذا فيه جديد ينزّله ويطلع «حدّث الحين». «تحديث إجباري» لو علق: ينزّل كل ملفات التطبيق من الموقع مباشرة، وإذا وصلت كلها يحطها مكان المحفوظة في الجوال ويعيد الفتح؛ وإذا انقطع الاتصال في النص ما يتغير شي ويبقى التطبيق يشتغل بدون إنترنت. البيانات المالية (IndexedDB) ما تنلمس. <b>(1.8.1) «إصلاح التحديث»</b> لو العالق هو عامل الخدمة نفسه (والإجباري ما نفع): ينزّل أول نسخة جديدة من كل ملفات التطبيق من الموقع مباشرة (لو ملف واحد ما نزل، ما يمسح شي)، ثم يلغي تسجيل عامل الخدمة حق التطبيق ويسجّله من جديد (لو ملف العامل على الموقع ما تغيّر، المتصفح ممكن يرجّع نفس العامل؛ ولو فيه عامل أحدث يثبّته ويفعّله)، ويمسح ملفات التطبيق المحفوظة (كاش التطبيق بس، مو أي كاش ثاني) ويحط اللي نزلت مكانها، ثم يعيد الفتح على الملفات الجديدة. يعني اللي يتبدل أكيد هو الملفات المحفوظة كلها، وعامل الخدمة يتبدل لو فيه أحدث منه. لو التطبيق انقفل في نص الإصلاح: يفتح بعدها من الموقع (يحتاج إنترنت) والبيانات مثل ما هي. ما يقرب من البيانات المالية (IndexedDB) أبدًا: العمليات والرسائل والإعدادات تبقى مثل ما هي. قبله يعرض تاريخ آخر نسخة احتياطية ويخليك تاخذ وحدة. يحتاج إنترنت. الحل اللي بعده (حذف التطبيق من الشاشة وإضافته من جديد) يمسح البيانات، فلازم قبله نسخة احتياطية.</p>
-  <h3 id="m-cats">التصنيفات</h3><p>كل تصنيف له رقم ثابت، والعمليات والمحلات والمستفيدون والقواعد والحدود والأغراض مربوطة بالرقم مو بالاسم؛ فتغيير الاسم أو الإيموجي أو اللون ما يغيّر أي رقم. التكرار والضرورة والالتزام وفرص التوفير: العملية ← المحل أو المستفيد ← الفرعي ← الرئيسي («يتبع الرئيسي» في الفرعي = يأخذ قيمة الرئيسي). <b>(1.7.0)</b> التصنيف الجديد (واللي نزلت مع التطبيق وما غيّرتها) تبدأ «غير محدد». «التزام دائم» يدخل «الالتزامات الدائمة» بدون شرط التكرار. الحذف ما يحذف أي عملية: تنتقل لتصنيف تختاره، أو تبقى بدون تصنيف (وفي الفرعي تبقى تحت الرئيسي)، والتجار والمستفيدون والقواعد المرتبطة تتبع نفس الاختيار؛ القاعدة اللي ما يبقى لها عمل تتوقف. حد الصرف على تصنيف رئيسي محذوف ينتقل مع العمليات، إلا إذا التصنيف الجديد عليه حد من قبل أو اخترت «بدون تصنيف» فينحذف. «تبرعات» و«سحب نقدي» ما تنحذف لأن الحساب يستخدمها (و«رسوم» صار ينحذف من 1.7.0). <b>الاختيار (1.6.0)</b>: التصنيف الرئيسي يفتح دايمًا حتى لو ما له فرعي: تختار فرعي، أو تضيف فرعي، أو «اختره بدون فرعي». تنقل فرعي لرئيسي ثاني من تعديل التصنيف («المكان»)، وعملياته وأغراضه تنتقل معه.</p>
+  <h3 id="m-cats">التصنيفات</h3><p>كل تصنيف له رقم ثابت، والعمليات والمحلات والمستفيدون والقواعد والحدود والأغراض مربوطة بالرقم مو بالاسم؛ فتغيير الاسم أو الإيموجي أو اللون ما يغيّر أي رقم. التكرار والضرورة والالتزام وفرص التوفير: العملية ← المحل أو المستفيد ← الفرعي ← الرئيسي («يتبع الرئيسي» في الفرعي = يأخذ قيمة الرئيسي). <b>(1.7.0)</b> التصنيف الجديد (واللي نزلت مع التطبيق وما غيّرتها) تبدأ «غير محدد». «التزام دائم» يدخل «الالتزامات الدائمة» بدون شرط التكرار. الحذف ما يحذف أي عملية: تنتقل لتصنيف تختاره، أو تبقى بدون تصنيف (وفي الفرعي تبقى تحت الرئيسي)، والتجار والمستفيدون والقواعد المرتبطة تتبع نفس الاختيار؛ القاعدة اللي ما يبقى لها عمل تتوقف. حد الصرف على تصنيف رئيسي محذوف ينتقل مع العمليات، إلا إذا التصنيف الجديد عليه حد من قبل أو اخترت «بدون تصنيف» فينحذف. «تبرعات» و«سحب نقدي» ما تنحذف لأن الحساب يستخدمها (و«رسوم» صار ينحذف من 1.7.0). <b>الاختيار (1.9.0)</b>: التصنيفات اللي تستخدمها أكثر (آخر 90 يوم) تطلع أول. الرئيسي اللي ما له فرعي يتحفظ من أول ضغطة، وبعدها تطلع رسالة تحت فيها «+ فرعي» لو تبي تضيف واحد. الرئيسي اللي له فرعيات يفتحها: تختار فرعي، أو تضيف، أو «اختره بدون فرعي». <b>النطاق (1.9.0)</b>: تصنيف عملية من محل أو مستفيد ينطبق عليها وعلى اللي بعدها من نفسه بدون سؤال (نفس «العمليات القادمة» من قبل). الرسالة تحت تعطيك «والسابقة بعد (N)» عشان تتصنف عملياته السابقة كمان (ما عدا اللي صنفتها يدويًا لعملية وحدة)، أو «هذي بس» يرجّع تصنيف المحل مثل ما كان ويخلي التصنيف لهذي العملية بس. <b>الاقتراح من الاسم (1.9.0)</b>: عملية بدون تصنيف واسم محلها واضح (مثل «كافيه» أو «صيدلية» أو «محطة») يطلع فيها «يبان من الاسم إنها …، صح؟». ما تتصنف إلا إذا ضغطت «إيه». تنقل فرعي لرئيسي ثاني من تعديل التصنيف («المكان»)، وعملياته وأغراضه تنتقل معه.</p>
   <h3 id="m-rules">القواعد</h3><p>الأولوية: تعديلك لعملية وحدة ← القاعدة ← التاجر أو المستفيد ← التصنيف الفرعي ← الرئيسي. القاعدة تحتاج شرط حقيقي واحد على الأقل (نص، تاجر، مستفيد، حساب، أو مبلغ). إذا انطبقت أكثر من قاعدة، الأعلى في القائمة تكسب. تنطبق على العمليات الجديدة من الكشوف والرسائل، وعلى السابقة فقط إذا اخترت «طبّقها على السابق».</p>
   <h3 id="m-limits">حدود الصرف</h3><p>على الدورة الحالية. الحد الكلي = الإنفاق الحقيقي كله. حد التصنيف نوعين: <b>حسب الفواتير</b> (الافتراضي، على التصنيف الرئيسي) = نفس رقمه في «صرفياتك» (1.7.0: العملية مع رسومها)؛ و<b>حسب المنتجات</b> (رئيسي أو فرعي) = الأغراض المصنفة فيه + «غير مفصّل» من فواتيره، نفس رقم تحليل المنتجات. حدود تصنيفات المنتجات القديمة صارت «حسب المنتجات» على الفرعي الجديد. حذف تصنيف عليه حد «حسب المنتجات»: ينتقل الحد مع الأغراض، وإذا الهدف عليه حد يبقى حده وينحذف الثاني (ما يصير حدين). النسبة = المصروف ÷ الحد. تنبيه عند نسبة الإعداد (80% افتراضيًا) وعند 100%.</p>
   <h3 id="m-shops">أسماء المحلات (1.6.0)</h3><p>تسمي المحل مرة، وتطلع كل عملياته (السابقة والجاية) باسمك؛ ما سميته = اسم الفاتورة. اسم الفاتورة الأصلي يبقى بخط صغير تحت الاسم. تعديل اسم محل مسمّى: <b>هذه المرة فقط</b> (العملية وحدها لمحل ثاني، والفاتورة تبقى لمحلها)، <b>لكل العمليات</b>، أو <b>اسم آخر لهذه الفاتورة</b>: نفس اسم الفاتورة يصير لأكثر من محل، والعملية تروح للاسم الجديد، والقديمة تبقى على الأول. بعدها كل عملية رسالة جديدة بهذا الاسم تسألك أي محل، والتصنيف يمشي على المحل اللي تختاره (لكل محل تصنيفه)، إلا اللي صنفتها يدويًا للعملية. اللي ما تختار لها تاخذ المحل الافتراضي (تحدده وقت تسجيل الاسم الثاني، وتغيّره من صفحة المحل)، وتطلع في «المراجعة» تحت «فاتورة تحتمل أكثر من محل»، ونفس الشي لعمليات الكشف.</p>
   <p><b>المطابقة</b>: اسمين «مطابقين» إذا تساووا بعد تجاهل المسافات والتشكيل وأ/ا/إ/آ وة/ه وى/ي والحروف الكبيرة والصغيرة. الاسم المطابق لمحل ثاني ممنوع بدون دمج: تدمجهم أو تغيّر الاسم. «مشابه» = واحد داخل الثاني (حرفين أو أكثر): يقترح الدمج وتقدر تخليهم منفصلين. وأنت تكتب: الأسماء المسجلة المشابهة + اقتراحات من جهازك (المتجر المعروف للفاتورة، واسم الفاتورة منظف، وأسماء متاجر معروفة) بدون إنترنت. <b>الدمج</b>: عمليات المحلين (والمحذوفة والمعلّقة في المراجعة) وأسماء فواتيرهم وقواعدهم ومتكررهم واستثناءاتهم تصير لمحل واحد، يطلع مرة وحدة بتصنيف واحد ومجموع واحد في كل مكان. إذا تصنيفهم مختلف يسألك أي تصنيف يبقى، وينطبق على عملياته ما عدا اللي صنفتها يدويًا لعملية أو بقاعدة. <b>(1.8.1) الدمج وتجاهل الموقع</b>: إعداد المحل الباقي يمشي على العمليات الجاية. لو المحل الباقي موقعه متجاهل وعمليات المحل المدموج لها مدن معتمدة، مدنها ما تنشال بصمت: يوريك كم عملية وأي مدن ويسألك «خلها مثل ما هي» (مدنها تبقى، وما ينطبق عليها تجاهل المحل) أو «تجاهل موقعها وشيل مدنها». لو ما فيها مدن أصلًا يمشي عليها التجاهل بدون سؤال. والمدينة اللي تحددها بيدك لعملية من محل متجاهل تبقى دايم.</p>
-  <h3 id="m-newtx">العمليات الجديدة من الرسائل (1.6.0)</h3><p>وأنت فاتح التطبيق يدوّر على رسائل جديدة كل 30 ثانية (إذا الجلب التلقائي مفعّل). عمليات الرسائل الجديدة (من الصندوق أو اللصق) تطلع قدامك كاملة، وحدة ورا الثانية من الأقدم، تكمل فيها التصنيف والأغراض والمدينة والمجموعة. «تم» = راجعتها. «مراجعة لاحقًا» لهذي، «مراجعة الكل لاحقًا» للكل، و✕ يسألك: هذه لاحقًا، الكل لاحقًا، أو تراجع. إذا كنت في نص شي يطلع شريط صغير «وصلت عملية جديدة» تضغطه، وإذا ما ضغطته تنتظرك. المؤجلة تطلع في «المراجعة» تحت «عمليات ما راجعتها» وفي الرئيسية «عندك N عمليات ما راجعتها». رسالة اندمجت مع عملية موجودة ما تنعد جديدة، ولا الرسائل القديمة اللي تنعاد معالجتها (مثل فصل دمج غلط). المراجعة ما تغيّر أي رقم.</p>
+  <h3 id="m-newtx">العمليات الجديدة من الرسائل (1.6.0)</h3><p>وأنت فاتح التطبيق يدوّر على رسائل جديدة كل 30 ثانية (إذا الجلب التلقائي مفعّل). عمليات الرسائل الجديدة (من الصندوق أو اللصق) تطلع قدامك كاملة، وحدة ورا الثانية من الأقدم، تكمل فيها التصنيف والأغراض والمدينة والمجموعة. «احفظ وكمّل» = راجعتها. «تخطّ» يأجل هذي، «كمّل بعدين» يأجل الكل، (1.9.0: الأغراض مطوية، والمدينة تطلع فوق بس لو تحتاج جواب، والباقي تحت «التفاصيل») و✕ يسألك: هذه لاحقًا، الكل لاحقًا، أو تراجع. إذا كنت في نص شي يطلع شريط صغير «وصلت عملية جديدة» تضغطه، وإذا ما ضغطته تنتظرك. المؤجلة تطلع في «المراجعة» تحت «عمليات ما راجعتها»، وفي الرئيسية داخل بطاقة «يحتاج منك» مع زر «راجعها» (1.9.0)، وفي القائمة نقطة زرقا جنب اسمها. رسالة اندمجت مع عملية موجودة ما تنعد جديدة، ولا الرسائل القديمة اللي تنعاد معالجتها (مثل فصل دمج غلط). المراجعة ما تغيّر أي رقم.</p>
   <p><b>الاعتماد التلقائي (1.8.4)</b>: العملية الجديدة من رسالة (صندوق أو لصق) تنعتمد كأنك راجعتها، وما تطلع لك في «عملية جديدة 1 من N»، إذا تحقق كل هذا: (1) شراء أو تحويل لشخص طالع. (2) تصنيفها جا من تصنيف <b>حددته أنت قبل</b> لمحلها أو للمستفيد (مو من قاعدة، ولا اقتراح المتاجر المعروفة، ولا تصنيف البطاقة). (3) لها <b>مدينة معتمدة</b> (من الموقع لما يطابق مدينتك الحالية، أو بيدك، أو من «الفترات»)؛ الأونلاين واللي بدون موقع تطلع لك. (4) ما فيها شي ينتظر قرارك: «أي محل؟»، بطاقة جديدة ما حددت لمن، سداد بطاقة ينتظر «ينحسب؟»، نوع غير معروف، تحويل لشخص ما صنفته، رسوم مقترحة، أو «تكرار محتمل» مفتوح. تطلع رسالة بعددها: «وصلت 5 عمليات: 3 اعتمدتها تلقائيًا» فوق أول عملية في النافذة (ولو النافذة مفتوحة من قبل، أو أنت في نص شي ويطلع الشريط، أو انعتمدت كلها: رسالة صغيرة تحت). لو المدينة وصلت متأخرة لعملية جديدة ما انفتحت قدامك للحين (تنتظر في الشريط أو جاية في النافذة) وصارت جاهزة، تنعتمد بعد مع رسالة؛ العملية اللي فاتحها قدامك، وأي عملية انفتحت قدامك قبل (حتى لو أجّلتها)، ما تنلمس. المعتمدة تلقائيًا عادية: تفتحها وتعدّلها متى ما بغيت. <b>مع التحديث مرة وحدة</b>: العمليات اللي كانت تنتظر مراجعتك وتنطبق عليها نفس الشروط انعتمدت، بخطوة في «سجل التعديلات» تقدر تتراجع عنها، ورسالة بعددها (ونفس الشي لو استعدت نسخة من إصدار أقدم: خطوة تقدر تتراجع عنها، والعدد في رسالة الاستعادة). الاعتماد التلقائي ما يغيّر أي رقم.</p>
   <h3 id="m-words">كلمات قراءة الرسائل (1.6.1)</h3><p><b>(1.7.1)</b> الكلمات صارت للاقتراح: يعبّي منها التطبيق نوع العملية والاسم والرصيد لما تعرّف صيغة جديدة، ولوسيلة الدفع (Apple Pay وأونلاين) في الرسائل اللي صيغتها ما حددت وسيلة الدفع. الرسالة نفسها ما تنقرأ إلا بصيغة معتمدة. في «المزيد». ثلاث أنواع مجموعات: <b>نوع العملية</b> (الترتيب مهم: أول مجموعة من فوق تنطبق على الرسالة تكسب، و«ما عدا» تمنع المجموعة، مثل «credit card» ما تنقرأ إيداع)، <b>وسيلة الدفع</b> (Apple Pay ثم أونلاين، وإذا ما انطبق شي: نقاط بيع)، و<b>الكلمات قبل الأسماء والرصيد</b> (قبل اسم المحل، المستفيد، المرسل، الرصيد). المطابقة: الحروف الكبيرة والصغيرة سوا، أ/ا/إ/آ سوا، ة/ه سوا، ى/ي في آخر الكلمة سوا، والمسافات مرنة. الكلمة تنطبق حتى لو جزء من كلمة («حوالة محلي» تنطبق على «حوالة محلية»)، إلا: الكلمة اللي آخرها «ى» لازم تكون نهاية كلمة («مدى» ما تنطبق على «مدين»)، والكلمة الإنجليزية لازم تكون بداية كلمة («POS» ما تنطبق داخل «deposited»). الكلمة حرفين أو أكثر، والمكرر ينشال، والأرقام الطويلة (مثل رقم بطاقة أو حساب) ما تنحفظ. كلمات رسائل الرمز والدخول مقفلة وما تنعدل. «رجّع الافتراضي» لمجموعة، و«رجّع الكل للافتراضي» للكل (وتحتاج «احفظ…» عشان تنطبق).</p>
   <p><b>النسخ حسب التاريخ</b>: كل حفظ له «من تاريخ». الرسالة تنقرأ بآخر نسخة تاريخها قبل أو يساوي تاريخ العملية المكتوب في الرسالة، وإذا ما فيها تاريخ فتاريخ وصولها؛ فرسالة قديمة توصل متأخر تنقرأ بنسختها. قبل أول نسخة: الكلمات الافتراضية، وتنعرض «طريقة قراءة الرسائل قبل (التاريخ)». الحفظ بنفس تاريخ نسخة موجودة يستبدلها، ولو فيه نسخة أحدث تبقى هي، فالكلمات الجديدة تنطبق لين قبل تاريخها (المعاينة تنبهك). حذف نسخة يرجّع رسائل فترتها للنسخة اللي قبلها، والعمليات المحفوظة ما تتغير.</p>
@@ -1533,6 +1561,25 @@ function ask(html) { return new Promise(res => { S.sheetResolve = res; S.askAt =
 function confirmBox(title, body, okLabel, danger) {
   return ask(`<h3>${esc(title)}<span class="sp"></span><button class="close" data-action="answer" data-val="">×</button></h3><div class="small" style="margin-bottom:14px">${body}</div><div class="btns"><button class="btn ${danger ? 'r' : 'p'}" data-action="answer" data-val="yes">${esc(okLabel || 'تأكيد')}</button><button class="btn" data-action="answer" data-val="">إلغاء</button></div>`).then(v => v === 'yes');
 }
+/* 1.9.0: التصنيف بضغطة. تغيير تصنيف محل أو مستفيد ينطبق على هذي العملية واللي بعدها (بدون سؤال)،
+   والرسالة تحت تعطيك «والسابقة بعد» أو «هذي بس» لو تبي غير كذا. */
+function catScopeOf(t) { return (t.merchantId || t.beneficiaryId) && !(E.feeOf(t) > 0 && E.spendEffect(t) === 0) ? 'future' : 'this'; }
+function hasSubs(cat) { return !!cat && store().all('categories').some(c => c.parentId === cat && c.active !== false); }
+function applyCat(st, t, cat, sub) {
+  const scope = catScopeOf(t); let prev = null;
+  if (scope === 'future') { const kind = t.beneficiaryId ? 'beneficiaries' : 'merchants', o = st.get(kind, t.beneficiaryId || t.merchantId); if (o) prev = { kind, id: o.id, categoryId: o.categoryId ?? null, subcategoryId: o.subcategoryId ?? null, categorySource: o.categorySource ?? null }; }
+  E.setCategory(st, t.id, cat, sub, scope);
+  const past = prev ? st.all('transactions').filter(x => x.id !== t.id && (prev.kind === 'merchants' ? x.merchantId === prev.id && x.transferSubtype !== 'round_up' : x.beneficiaryId === prev.id && x.transactionType === 'PersonTransfer') && x.categorySource !== 'user_txn' && x.categorySource !== 'user_rule' && ((x.categoryId || null) !== (cat || null) || (x.subcategoryId || null) !== (sub || null))).length : 0;
+  S.lastCat = prev ? { txId: t.id, cat, sub, prev, past } : null;
+  S.subOffer = cat && !sub && !hasSubs(cat) ? { txId: t.id, cat } : null;
+}
+function catToast(extra) {
+  const L = S.lastCat, O = S.subOffer, st = store();
+  const t = L ? st.get('transactions', L.txId) : null;
+  const btns = (L && L.past ? `<button class="tbtn" data-action="catScopeAll">والسابقة بعد (${L.past})</button>` : '') + (L ? `<button class="tbtn" data-action="catScopeThis">هذي بس</button>` : '') + (O ? `<button class="tbtn" data-action="catAddSub">+ فرعي</button>` : '');
+  const msg = [extra, L && t ? `«${catPath(L.cat, L.sub)}» ${L.prev.kind === 'merchants' ? 'لهالمحل' : 'لهالشخص'} من الحين` : ''].filter(Boolean).join('. ');
+  if (btns) toast(msg || 'تم الحفظ', 7000, btns); else if (extra) toast(extra);
+}
 function askScope(what) {
   return ask(`<h3>تطبيق التعديل على<span class="sp"></span><button class="close" data-action="answer" data-val="">×</button></h3><p class="small">${esc(what)}</p><div class="list">
     <div class="it" data-action="answer" data-val="this"><div class="m"><div class="t">هذه العملية فقط</div></div></div>
@@ -1558,6 +1605,7 @@ function sheetTx(id) {
   const recL = { recurring: 'متكرر', variable: 'متغير' }, necL = { essential: 'ضروري', discretionary: 'كمالي' };
   const u = txUi(t);
   const src0 = (t.sourceLinks || [])[0];
+  const cityAsk = !t.cityId && E.needsCity(st, t) && !E.isIgnored(st, t, 'city');
   const F = S.flow && S.flow.ids[S.flow.i] === t.id ? S.flow : null;
   let h = F ? `<h3 class="txhd"><button class="close" data-action="flowX" aria-label="إغلاق">×</button><span class="sp" style="text-align:center;color:var(--ink-3);font-weight:600" id="flowpg">${flowPgText()}</span><span style="width:34px"></span></h3>`
     : `<h3 class="txhd"><button class="close" data-action="txClose" aria-label="إغلاق">×</button><span class="sp txpos">${txNavText(t.id)}</span>${S.newList ? `<button class="btn hbk" data-action="newBack">العمليات الجديدة ${ico('chevL')}</button>` : ''}<button class="btn p hsave" data-action="saveTx" data-id="${t.id}">حفظ</button></h3>`; // 1.8.3: «حفظ» فوق جنب الإغلاق
@@ -1576,15 +1624,16 @@ function sheetTx(id) {
     ${txBlocks(t)}
     <input type="hidden" id="s_cat" value="${esc(t.categoryId || '')}"><input type="hidden" id="s_sub" value="${esc(t.subcategoryId || '')}">
     <div class="drow">${ico('note')}<div class="m"><input type="text" id="s_note" placeholder="إضافة ملاحظة" value="${esc(S.txDraft && S.txDraft.id === t.id ? S.txDraft.note : (t.note || ''))}"></div></div>
-    <div class="drow">${ico(acc && acc.type === 'credit_card' ? 'card' : 'bank')}<div class="m">${esc(acc ? acc.name : '—')}${ins ? ` · ${esc(ins.label)}` : ''}${t.paymentMethod && t.paymentMethod !== 'Unknown' ? ` · ${METHOD_L[t.paymentMethod] || esc(t.paymentMethod)}` : ''}</div></div>
+    <div class="drow">${ico(acc && acc.type === 'credit_card' ? 'card' : 'bank')}<div class="m">${esc(acc ? acc.name : '—')}${ins ? ` · ${esc(ins.label)}` : ''}${t.paymentMethod && t.paymentMethod !== 'Unknown' ? ` · ${METHOD_L[t.paymentMethod] || esc(t.paymentMethod)}` : ''}</div>${E.moveBlock(st, t) ? '' : `<a class="small" data-action="txAccMove" data-id="${t.id}">تغيير</a>`}</div>
     <div class="drow">${ico('cal')}<div class="m">${fday(t.transactionDate)}${t.time ? '، ' + ftime(t.time) : ''}</div></div>
-    ${txCityRow(t)}${txGroupsRow(t)}
-    ${src0 ? `<div class="drow" style="align-items:flex-start">${ico('msg')}<div class="m small">${rawHtml(src0.rawDescription || '')}</div></div>` : ''}`;
+    ${cityAsk ? txCityRow(t) : ''}`; // 1.9.0: المدينة تطلع فوق بس لو تحتاج جواب؛ الباقي (المجموعات، نص الرسالة) تحت «التفاصيل»
   if (t.transferSubtype === 'round_up') {
     const orig = t.roundUpOfId ? st.get('transactions', t.roundUpOfId) : null;
     h += `<div class="banner i" style="margin-top:10px"><div>تقريب لأقرب ريال${orig ? ` لشراء ${fmt(orig.grossAmount)} من ${esc(txTitle(orig))}` : ''}. <a data-action="setRoundUp">حدد وجهة التقريب</a> (تنطبق على كل عمليات التقريب).</div></div>`;
   }
-  h += `<details class="more"><summary>تعديل النوع والخصائص والتفاصيل</summary>
+  h += `<details class="more"><summary>التفاصيل: المدينة، المجموعات، النوع والرسالة</summary>
+    ${cityAsk ? '' : txCityRow(t)}${txGroupsRow(t)}
+    ${src0 ? `<div class="drow" style="align-items:flex-start">${ico('msg')}<div class="m small">${rawHtml(src0.rawDescription || '')}</div></div>` : ''}
     <label class="f">النوع</label><select id="s_type" data-init="${types.includes(t.transactionType) ? t.transactionType : types[0]}">${types.map(x => `<option value="${x}" ${x === t.transactionType ? 'selected' : ''}>${TYPE_L[x]}</option>`).join('')}</select>
     <div id="s_cp_wrap" class="${t.transactionType === 'InternalTransfer' ? '' : 'hide'}"><label class="f">الحساب الآخر (لك)</label><select id="s_cp">${ownAccountOptions(t.counterpartyAccountId, true)}</select></div>`;
   if (canCat) h += `<div class="grid2"><div><label class="f">التكرار</label><select id="s_rec"><option value="">افتراضي (${recL[recDef] || 'غير محدد'})</option><option value="recurring" ${t.recurrenceType === 'recurring' ? 'selected' : ''}>متكرر</option><option value="variable" ${t.recurrenceType === 'variable' ? 'selected' : ''}>متغير</option></select></div>
@@ -1593,7 +1642,7 @@ function sheetTx(id) {
     <dt>تاريخ العملية</dt><dd>${fdate(t.transactionDate, true)}</dd>${t.postingDate && t.postingDate !== t.transactionDate ? `<dt>تاريخ القيد</dt><dd>${fdate(t.postingDate, true)}</dd>` : ''}
     <dt>الأداة</dt><dd>${ins ? esc(ins.label) + ` (المالك: ${OWNER_L[ins.instrumentOwner]}) <a data-action="editInstrument" data-id="${ins.id}">تعديل</a>` : 'أداة دفع غير محددة'}</dd>
     ${m ? `<dt>المحل</dt><dd>${esc(E.merchantName(m))}${m.userName && t.merchantRaw ? ` <span class="small muted">(الفاتورة: ${esc(t.merchantRaw)})</span>` : ''} <a data-action="editMerchant" data-id="${m.id}">تعديل المحل</a></dd>` : ''}
-    ${b ? `<dt>المستفيد</dt><dd>${esc(b.name)} · ${esc(b.bank || '')} …${esc(b.accountLast4 || '')} <a data-action="editBeneficiary" data-id="${b.id}">تعديل</a></dd>` : ''}
+    ${b ? `<dt>المستفيد</dt><dd>${esc(b.name)} · ${esc(b.bank || '')} …${esc(b.accountLast4 || '')} <a data-action="editBeneficiary" data-id="${b.id}">تعديل</a></dd>` : t.beneficiaryLast4 ? `<dt>${t.direction === 'in' ? 'حساب المرسل' : 'حساب المستفيد'}</dt><dd class="num">…${esc(t.beneficiaryLast4)}</dd>` : ''}
     <dt>الإجمالي</dt><dd>${num(t.grossAmount)}</dd>${(t.feeAmount || t.vatAmount) ? `<dt>الأصل</dt><dd>${num(t.principalAmount)}</dd><dt>الرسوم</dt><dd>${num(t.feeAmount)}${t.feeTaxBreakdownKnown === false ? ' (الضريبة داخلها؛ التقسيم غير معروف)' : ''}</dd>${t.feeTaxBreakdownKnown !== false ? `<dt>ضريبة الرسوم</dt><dd>${num(t.vatAmount)}</dd>` : ''}` : ''}
     ${t.foreignAmount ? `<dt>المبلغ الأصلي</dt><dd><span class="num">${fmt(t.foreignAmount)} ${esc(t.foreignCurrency || '')}</span></dd>` : ''}
     ${t.reference ? `<dt>المرجع</dt><dd class="small"><span class="num">${esc(t.reference)}</span></dd>` : ''}${t.balanceAfter != null ? `<dt>الرصيد بعد العملية</dt><dd>${num(t.balanceAfter)}</dd>` : ''}
@@ -1602,7 +1651,7 @@ function sheetTx(id) {
     <h3 style="margin-top:14px;font-size:15px">المصادر (${(t.sourceLinks || []).length})</h3>${(t.sourceLinks || []).map(sl => { const imp = sl.importId ? st.get('imports', sl.importId) : null; return `<div class="small muted" style="margin-top:6px">${SRC_L[sl.sourceType] || sl.sourceType}${imp ? ' · ' + esc(imp.filename) : ''}</div><div class="raw">${rawHtml(sl.rawDescription || '')}</div>`; }).join('')}
     </details>
     ${F ? `<div class="btns" style="margin-top:14px">${txExcludeBtn(t)}<button class="btn r" data-action="deleteTx" data-id="${t.id}" aria-label="حذف">${ico('trash')} حذف</button></div>
-      <div class="flowbtns"><button class="btn p" style="flex:1 1 100%" data-action="flowNext" data-id="${t.id}">${F.i + 1 < F.ids.length ? 'تم، التالية' : 'تم'}</button><button class="btn" style="flex:1" data-action="flowLater" data-id="${t.id}">مراجعة لاحقًا</button><button class="btn" style="flex:1" data-action="flowAllLater">مراجعة الكل لاحقًا</button></div>`
+      <div class="flowbtns"><button class="btn p" style="flex:1 1 100%" data-action="flowNext" data-id="${t.id}">${F.i + 1 < F.ids.length ? 'احفظ وكمّل' : 'احفظ'}</button><button class="btn" style="flex:1" data-action="flowLater" data-id="${t.id}">تخطّ</button><button class="btn" style="flex:1" data-action="flowAllLater">كمّل بعدين</button></div>`
     : `<div class="btns" style="margin-top:14px">${txExcludeBtn(t)}<button class="btn r" data-action="deleteTx" data-id="${t.id}" aria-label="حذف">${ico('trash')} حذف</button></div>`}`;
   if (F) h = h.replace('<span class="b">ما راجعتها</span>', '');
   openSheet(h); S.sheetKind = 'tx'; S.sheetTxId = t.id; S.txDraft = null;
@@ -1620,6 +1669,8 @@ function txBlocks(t) {
   h += cardPayBlock(t); // 1.8.2
   const fs = E.feeSuggestion(st, t);
   if (fs) h += `<div class="txblock sug"><div class="small">مقترح: <b>${esc(E.catName(st, fs))}</b>${E.feeOf(t) > 0 && E.spendEffect(t) === 0 ? ' (العملية رسوم بس)' : ''}. ما تتصنف إلا إذا وافقت.</div><div class="btns" style="margin-top:6px"><button class="btn" data-action="feeAccept" data-id="${t.id}">صنّفها «${esc(E.catName(st, fs))}»</button></div></div>`;
+  const ns = !fs && E.nameSuggestion ? E.nameSuggestion(st, t) : null; // 1.9.0: اقتراح من اسم المحل، ما يتصنف إلا إذا وافقت
+  if (ns) h += `<div class="txblock sug"><div class="small">يبان من الاسم إنها <b>${esc(E.catName(st, ns))}</b>. صح؟</div><div class="btns" style="margin-top:6px"><button class="btn p" data-action="nameAccept" data-id="${t.id}">إيه، ${esc(E.catName(st, ns))}</button><button class="btn" data-action="txCat" data-id="${t.id}">لا، غيره</button></div></div>`;
   if (t.excludedByUser) h += `<div class="banner i" style="margin-top:10px"><div>هذي العملية ما تنحسب في الصرف ولا في أي رقم. تقدر ترجعها بزر «احسبها في الصرف».</div></div>`;
   const tk = E.transferKindOf(t);
   if (tk && t.direction === 'out' && t.transferSubtype !== 'round_up' && !E.isCardPay(st, t)) { // 1.8.2: سداد البطاقة له بلوكه (فوق)
@@ -1808,7 +1859,10 @@ function renderPick() {
   const byOrder = (a, b) => a.order - b.order;
   let h = `<div class="sheet-bg" data-action="pickBg"><div class="sheet" role="dialog" aria-label="اختر التصنيف"><h3><button class="close" data-action="pickClose" aria-label="إغلاق">×</button><span class="sp" style="text-align:center;color:var(--ink-3);font-weight:500">اختر التصنيف</span><span style="width:34px"></span></h3>`;
   if (P.stage === 'grid') {
-    const mains = st.all('categories').filter(c => !c.parentId && c.active !== false).sort(byOrder);
+    // 1.9.0: الأكثر استخدامًا آخر ٩٠ يوم أول، بعدها الترتيب المعتاد
+    const since = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10), use = new Map();
+    st.all('transactions').forEach(x => { if (x.categoryId && (x.transactionDate || '') >= since) use.set(x.categoryId, (use.get(x.categoryId) || 0) + 1); });
+    const mains = st.all('categories').filter(c => !c.parentId && c.active !== false).sort((a, b) => (use.get(b.id) || 0) - (use.get(a.id) || 0) || byOrder(a, b));
     h += `<div class="catgrid">${mains.map(c => { const u = catUi(c.id); return `<button data-action="pickMain" data-id="${c.id}" class="${P.cat === c.id ? 'on' : ''}"><span style="color:${u.color};display:flex">${glyph(u)}</span><span>${esc(c.name)}</span></button>`; }).join('')}</div>`;
     h = h.replace(/<\/div>$/, '');
     h += `<button data-action="pickNew" class="newcat"><span style="display:flex">${ico('plus')}</span><span>تصنيف جديد</span></button></div>`;
@@ -1892,8 +1946,8 @@ function sheetManual(kind, pre) {
     <label class="f">التصنيف</label>${catField(pre.categoryId, pre.subcategoryId)}
     ${manualCityField()}
     <p class="small muted">إذا دفعت بالبطاقة، العملية بتظهر لاحقًا في الكشف، والتطبيق بيعرضها عليك كتكرار محتمل عشان ما تنحسب مرتين.</p>`;
-  if (kind === 'income') h += `<label class="f">الوصف</label><input type="text" id="m_desc"><label class="f">النوع</label><select id="m_inc">${Object.entries(INCOME_L).map(([k, v]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${v}</option>`).join('')}</select><label class="f">الحساب</label><select id="m_acc">${st.all('accounts').map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>`;
-  if (kind === 'withdrawal' || kind === 'deposit') h += `<label class="f">${kind === 'withdrawal' ? 'سُحب من' : 'أُودع في'}</label><select id="m_acc">${st.all('accounts').filter(a => a.type !== 'cash' && a.type !== 'credit_card').map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>`;
+  if (kind === 'income') h += `<label class="f">الوصف</label><input type="text" id="m_desc"><label class="f">النوع</label><select id="m_inc">${Object.entries(INCOME_L).map(([k, v]) => `<option value="${k}" ${k === 'other' ? 'selected' : ''}>${v}</option>`).join('')}</select><label class="f">الحساب</label><select id="m_acc">${st.all('accounts').filter(a => !E.isNoAcc(a)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>`;
+  if (kind === 'withdrawal' || kind === 'deposit') h += `<label class="f">${kind === 'withdrawal' ? 'سُحب من' : 'أُودع في'}</label><select id="m_acc">${st.all('accounts').filter(a => a.type !== 'cash' && !E.isNoAcc(a) && a.type !== 'credit_card').map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>`;
   h += `<label class="f">ملاحظة</label><input type="text" id="m_note"><div class="btns" style="margin-top:12px"><button class="btn p" data-action="saveManual" data-kind="${kind}">حفظ</button></div>`;
   openSheet(h);
 }
@@ -1955,11 +2009,11 @@ function sheetRoundUp() {
 }
 /* ================= MVP1.1 + 1.1.1: الرسائل، المراجعة، التعديل الجماعي، السجل، الحدود، القواعد ================= */
 const SR = () => window.SmsReader;
-const REVIEW_L = { sms_deleted_again: 'عملية حذفتها قبل', sms_duplicate: 'تكرار محتمل مع عملية موجودة', sms_no_account: 'الحساب غير معروف', sms_unparsed: 'ما قدرت أقرأ الرسالة', sms_unknown: 'رسالة غير معروفة النوع', sms_same_content: 'نفس نص رسالة سابقة', sms_partial: 'عملية ناقصة الحقول', sms_no_date: 'رسالة بدون تاريخ', sms_date_shape: 'ترتيب التاريخ', sms_new_bank: 'بنك جديد: تأكد من القراءة', sms_new_bank_info: 'بنك جديد: رسالة فيها مبلغ', sms_new_shape: 'شكل رسالة جديد', sms_twin: 'تكرار محتمل: رسالتين متشابهتين' };
+const REVIEW_L = { sms_deleted_again: 'عملية حذفتها قبل', sms_duplicate: 'تكرار محتمل مع عملية موجودة', sms_no_account: 'الحساب غير معروف', sms_unparsed: 'ما قدرت أقرأ الرسالة', sms_unknown: 'رسالة غير معروفة النوع', sms_same_content: 'نفس نص رسالة سابقة', sms_partial: 'عملية ناقصة الحقول', sms_no_date: 'رسالة بدون تاريخ', sms_date_shape: 'ترتيب التاريخ', sms_new_bank: 'بنك جديد: تأكد من القراءة', sms_new_bank_info: 'بنك جديد: رسالة فيها مبلغ', sms_new_shape: 'شكل رسالة جديد', sms_twin: 'تكرار محتمل: رسالتين متشابهتين', move_dup: 'يمكن نفس العملية (بعد تغيير حسابها)' };
 const SHAPE_TITLE = { old: 'تاريخ أقدم من وصول الرسالة', new: 'شكل تاريخ جديد', legacy: 'تاريخ رسائل سابقة', future: 'تاريخ في المستقبل', order_invalid: 'التاريخ ما ينطبق على الترتيب المحفوظ' };
 const MSG_STATUS_L = { sender_ignored: 'من مرسل متجاهل', tx: 'عملية', merged: 'اندمجت', duplicate: 'مكررة', review: 'مراجعة', informational: 'معلومات', discarded: 'رمز تحقق', ignored: 'متجاهلة', manual: 'أدخلت يدويًا', deleted: 'محذوفة' };
 const CLS_L = { financial: 'مالية', otp: 'رمز تحقق', informational: 'معلومات', unknown: 'غير معروفة' };
-const FIELD_L = { amount: 'المبلغ', merchant: 'المحل', beneficiary: 'المستفيد', counterparty: 'المرسل', cardLast4: 'آخر 4 للبطاقة', accountLast4: 'آخر 4 للحساب', balance: 'الرصيد', fee: 'الرسوم', direction: 'الاتجاه', date: 'التاريخ', time: 'الوقت', method: 'وسيلة الدفع' };
+const FIELD_L = { amount: 'المبلغ', merchant: 'المحل', beneficiary: 'المستفيد', counterparty: 'المرسل', cardLast4: 'آخر 4 للبطاقة', accountLast4: 'آخر 4 للحساب', benLast4: 'آخر 4 لحساب الطرف الثاني', balance: 'الرصيد', fee: 'الرسوم', direction: 'الاتجاه', date: 'التاريخ', time: 'الوقت', method: 'وسيلة الدفع' };
 const FAMILY_DIR = { sms_purchase: 'out', sms_refund: 'in', sms_transfer_out: 'out', sms_transfer_in: 'in', salary: 'in', sms_cash_withdrawal: 'out', sms_cash_deposit: 'in', bill_payment: 'out', card_payment: 'out', sms_debit: 'out', sms_credit: 'in' };
 W.msg = ['رسالة واحدة', 'رسالتان', 'رسائل', 'رسالة'];
 
@@ -2166,7 +2220,7 @@ function reviewCard(r) {
     case 'sms_no_account': {
       const accs = st.all('accounts').filter(a => a.isMine !== false && a.type !== 'cash');
       body = `<div class="small">ما عرفت أي حساب أو بطاقة تخص هذي الرسالة${r.info && (r.info.instrumentLast4 || r.info.accountLast4) ? ` (آخر أرقام: <span class="num">${esc(r.info.instrumentLast4 || r.info.accountLast4)}</span>)` : ''}. المبلغ ${num(r.info ? r.info.grossAmount : 0)}.</div>
-        <label class="f">احفظها على</label><select id="rvacc_${r.id}">${accs.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}</select>`;
+        <label class="f">احفظها على</label><select id="rvacc_${r.id}">${accs.filter(a => !E.isNoAcc(a)).map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('')}<option value="${E.NO_ACC}">بدون حساب (تنحسب في صرفك، ولما ترفع كشفها تندمج معه)</option></select>`;
       btns = `<button class="btn p" data-action="rvAcc" data-id="${r.id}">احفظها</button><button class="btn" data-action="rvMsg" data-id="${r.id}" data-v="ignore">تجاهل</button>`;
       break;
     }
@@ -2197,6 +2251,13 @@ function reviewCard(r) {
         <div class="kvbox" style="margin-top:8px">${(r.candidates || []).map((c, i) => `<label class="f" style="margin:6px 0"><input type="radio" name="shp_${r.id}" value="${c.order}" ${i === 0 && (r.candidates || []).length === 1 ? 'checked' : ''}> <b>${fdate(c.date, true)}</b> <span class="small muted">· ${OL[c.order]}</span></label>`).join('')}</div>
         ${r.reason === 'future' || r.reason === 'order_invalid' || r.reason === 'old' ? `<label class="f">أو حدد التاريخ بنفسك</label><input type="date" id="rvdate_${r.id}" max="${E.todayISO()}">` : ''}`;
       btns = `<button class="btn p" data-action="rvShape" data-id="${r.id}">اعتمد</button>${r.reason !== 'legacy' ? `<button class="btn" data-action="rvMsg" data-id="${r.id}" data-v="ignore">تجاهل</button>` : ''}`;
+      break;
+    }
+    case 'move_dup': { // 1.8.9: تغيّر حسابها من تعديل صيغة، وفي الحساب الجديد عملية تشبهها
+      const t = st.get('transactions', r.txId), cs = (r.candidates || []).map(id => st.get('transactions', id)).filter(Boolean);
+      body = `<div class="small">تغيّر حساب هذي العملية (من تعديل صيغة)، وفي حسابها الجديد ${cs.length === 1 ? 'عملية تشبهها' : 'عمليات تشبهها'} (نفس المبلغ وقريبة في التاريخ). هل هي نفسها؟ لين تقرر، الثنتين محسوبتين.</div><div class="kvbox" style="margin-top:6px;font-size:12.5px"><div class="small muted">اللي تغيّر حسابها</div>${t ? txMini(t) : '—'}</div>`
+        + cs.map(x => `<div class="kvbox" style="margin-top:6px;font-size:12.5px"><div class="small muted">في الحساب</div>${txMini(x)}<div class="btns" style="margin-top:6px"><button class="btn p" data-action="rvMoveDup" data-id="${r.id}" data-v="merge" data-ex="${x.id}">نفس العملية: ادمجها</button></div></div>`).join('');
+      btns = `<button class="btn" data-action="rvMoveDup" data-id="${r.id}" data-v="separate">عمليتان منفصلتان</button>`;
       break;
     }
     case 'sms_deleted_again': { const d = st.get('deletedTxs', r.deletedId); body = `<div class="small">هذي الرسالة لعملية حذفتها قبل${d ? `: <b>${esc(txTitle(d))}</b> ${fmt(d.grossAmount)} · ${fdate(d.transactionDate, true)}` : ''}. ترجعها؟</div>`;
@@ -2254,7 +2315,20 @@ function vReviewCenter() {
    التعبئة المبدئية اقتراح من القارئ العام: المستخدم يصحح ويعتمد. الكلام اللي ما يتحدد = نص ثابت لازم يتطابق بالضبط. */
 function tokenize(text) { const out = []; const re = /[^\s]+/g; let m; while ((m = re.exec(text))) { let s = m.index, e = s + m[0].length; while (e > s && /[،,.:;؛)\]]/.test(text[e - 1]) && e - s > 1) e--; while (s < e && /[(\[:]/.test(text[s]) && e - s > 1) s++; out.push({ s, e, line: text.slice(0, m.index).split('\n').length - 1 }); } return out; }
 const teachFieldsFor = (family) => E.formatFieldsFor(family);
-const FIELD_COLOR = { amount: PAL.green, merchant: PAL.blue, beneficiary: PAL.blue, counterparty: PAL.blue, cardLast4: PAL.violet, accountLast4: PAL.orange, balance: PAL.aqua, fee: PAL.red, date: PAL.yellow, time: PAL.magenta, method: PAL.gray, skip: '#8A90A0' };
+// 1.8.9: اسم المتغير حسب نوع العملية (في الحوالة: حسابك غير حساب الطرف الثاني)
+const fieldLabel = (k, family) => k === 'benLast4' ? (family === 'sms_transfer_in' ? 'آخر 4 لحساب المرسل' : 'آخر 4 لحساب المستفيد') : FIELD_L[k] || k;
+// أزرار المتغيرات. الحوالة (صادرة أو واردة) بمجموعات: المبلغ، من، إلى، الوقت
+function teachChipsHtml(T, fields, val) {
+  const chip = (k, label) => `<button class="fchip ${T.active === k ? 'on' : ''}" data-action="teachField" data-k="${k}" style="--c:${FIELD_COLOR[k]}"><span class="dot"></span>${label || fieldLabel(k, T.family)}${k === 'amount' ? ' *' : ''}<span class="v">${esc(val(k))}</span></button>`;
+  const skip = `<button class="fchip ${T.active === 'skip' ? 'on' : ''}" data-action="teachField" data-k="skip" style="--c:${FIELD_COLOR.skip}"><span class="dot"></span>نص يتغير (تجاهله)<span class="v">${T.skips.size ? T.skips.size : ''}</span></button>`;
+  const out = T.family === 'sms_transfer_out', inn = T.family === 'sms_transfer_in';
+  if (!out && !inn) return `<div class="fchips">${fields.map(k => chip(k)).join('')}${skip}</div>`;
+  const me = [['accountLast4', 'آخر 4 لحسابك'], ['cardLast4', 'آخر 4 لبطاقتك'], ['balance', 'الرصيد']];
+  const other = [[out ? 'beneficiary' : 'counterparty', 'اسمه'], ['benLast4', 'آخر 4 لحسابه']];
+  const G = [['المبلغ', [['amount', 'المبلغ'], ['fee', 'الرسوم']]], [out ? 'من (أنت)' : 'من (المرسل)', out ? me : other], [out ? 'إلى (المستفيد)' : 'إلى (أنت)', out ? other : me], ['الوقت', [['date', 'التاريخ'], ['time', 'الوقت']]]];
+  return `<div class="fgroups">${G.map(([h, ks]) => { const list = ks.filter(([k]) => fields.includes(k)); return list.length ? `<div class="fgrp"><div class="fgh">${h}</div><div class="fchips">${list.map(([k, l]) => chip(k, l)).join('')}</div></div>` : ''; }).join('')}<div class="fchips">${skip}</div></div>`;
+}
+const FIELD_COLOR = { amount: PAL.green, merchant: PAL.blue, beneficiary: PAL.blue, counterparty: PAL.blue, cardLast4: PAL.violet, accountLast4: PAL.orange, benLast4: PAL.aqua, balance: PAL.aqua, fee: PAL.red, date: PAL.yellow, time: PAL.magenta, method: PAL.gray, skip: '#8A90A0' };
 // src: {mode, back, text, sender, receivedAt, source, reviewId, messageId, formatId, fmt}
 function teachStart(src) {
   const st = store(), R = SR(); let text = R.norm(src.text || ''); if (!text) return toast('نص الرسالة غير متاح');
@@ -2295,7 +2369,7 @@ function teachPreviewHtml(T) {
   const i = L.preview, row = (l, v) => `<div style="display:flex;gap:8px;margin:3px 0"><span class="muted" style="min-width:104px">${l}</span><b style="flex:1;min-width:0;overflow-wrap:anywhere"><bdi>${v}</bdi></b></div>`;
   const name = i.merchantRaw || i.beneficiaryRaw || i.counterpartyName || null;
   const amt = i.feeOnTop ? `${esc(fmt(i.grossAmount))} <span class="small muted">= ${esc(fmt(i.amountRead))} + رسوم ${esc(fmt(i.feeAmount))}</span>` : esc(fmt(i.grossAmount)) + (i.feeAmount ? ` <span class="small muted">(منها رسوم ${esc(fmt(i.feeAmount))})</span>` : '');
-  return `<div class="kvbox small" style="margin-top:12px"><b>كذا بتنقرأ الرسائل اللي بهالشكل:</b>${row('النوع', esc(E.SMS_FAMILY_L[T.family] || ''))}${row('المبلغ المحسوب', amt)}${name ? row('الاسم', esc(name)) : ''}${i.instrumentLast4 ? row('البطاقة', '…' + esc(i.instrumentLast4)) : ''}${i.accountLast4 ? row('الحساب', '…' + esc(i.accountLast4)) : ''}${i.balanceAfter != null ? row('الرصيد', esc(fmt(i.balanceAfter))) : ''}${i.transactionDate ? row('التاريخ', esc(fdate(i.transactionDate, true)) + (i.time ? ' ' + esc(ftime(i.time)) : '')) : row('التاريخ', '<span class="muted">ما حددته: من أول تاريخ في الرسالة (وإلا يوم وصولها)</span>')}</div>`;
+  return `<div class="kvbox small" style="margin-top:12px"><b>كذا بتنقرأ الرسائل اللي بهالشكل:</b>${row('النوع', esc(E.SMS_FAMILY_L[T.family] || ''))}${row('المبلغ المحسوب', amt)}${name ? row('الاسم', esc(name)) : ''}${i.instrumentLast4 ? row('البطاقة', '…' + esc(i.instrumentLast4)) : ''}${i.accountLast4 ? row(T.family === 'sms_transfer_out' || T.family === 'sms_transfer_in' ? 'حسابك' : 'الحساب', '…' + esc(i.accountLast4)) : ''}${i.beneficiaryLast4 && T.ranges.benLast4 ? row(fieldLabel('benLast4', T.family).replace('آخر 4 ل', ''), '…' + esc(i.beneficiaryLast4)) : ''}${i.balanceAfter != null ? row('الرصيد', esc(fmt(i.balanceAfter))) : ''}${i.transactionDate ? row('التاريخ', esc(fdate(i.transactionDate, true)) + (i.time ? ' ' + esc(ftime(i.time)) : '')) : row('التاريخ', '<span class="muted">ما حددته: من أول تاريخ في الرسالة (وإلا يوم وصولها)</span>')}</div>`;
 }
 function vTeachSms() {
   const T = S.teachSms; if (!T) return `<div class="card empty">لا يوجد.</div>`;
@@ -2309,7 +2383,7 @@ function vTeachSms() {
     <p class="small muted">١) اختر نوع العملية. ٢) اختر المتغير تحت، ثم اضغط في الرسالة على الكلمة أو الكلمات اللي تمثله. المبلغ مطلوب، والباقي اختياري. اللي معبّى الحين اقتراح: صحّحه. الكلام اللي ما تحدده «نص ثابت»: الرسائل الجاية لازم يكون فيها نفسه بالضبط، وأي سطر أو كلمة ثابتة جديدة تعتبر شكل جديد ويسألك عنه.</p>
     <label class="f">نوع العملية</label><select id="ts_family" data-change="teachFamily">${Object.entries(E.SMS_FAMILY_L).map(([k, v]) => `<option value="${k}" ${k === T.family ? 'selected' : ''}>${v}</option>`).join('')}</select>
     ${T.sender ? `<div class="small muted" style="margin-top:6px">البنك: <b>${esc(E.bankLabel(store(), T.sender) || T.sender)}</b></div>` : '<div class="small muted" style="margin-top:6px">رسالة ملصوقة بدون بنك: الصيغة تمشي على رسائل أي بنك بنفس الشكل.</div>'}
-    <div class="fchips">${fields.map(k => `<button class="fchip ${T.active === k ? 'on' : ''}" data-action="teachField" data-k="${k}" style="--c:${FIELD_COLOR[k]}"><span class="dot"></span>${FIELD_L[k]}${k === 'amount' ? ' *' : ''}<span class="v">${esc(val(k))}</span></button>`).join('')}<button class="fchip ${T.active === 'skip' ? 'on' : ''}" data-action="teachField" data-k="skip" style="--c:${FIELD_COLOR.skip}"><span class="dot"></span>نص يتغير (تجاهله)<span class="v">${T.skips.size ? T.skips.size : ''}</span></button></div>
+    ${teachChipsHtml(T, fields, val)}
     <div class="toks">${lines.map(l => `<div class="tline">${l.join('')}</div>`).join('')}</div>
     <p class="small muted" style="margin-top:6px">«نص يتغير»: كلمات تتغير من رسالة لرسالة وما تهمك (مثل رقم مرجع). الأرقام اللي ما حددتها تعتبر متغيرة من نفسها.</p>
     ${T.ranges.fee ? `<div class="kvbox" style="margin-top:10px"><b class="small">الرسوم (${esc(val('fee'))}):</b>
@@ -2418,7 +2492,7 @@ function sheetRule(id, pre) {
     <label class="f">المستفيد</label>${sel('ru_b', bens, w.beneficiaryId)}
     <div class="grid2"><div><label class="f">الاتجاه</label>${sel('ru_dir', [['out', 'خارج'], ['in', 'داخل']], w.direction)}</div><div><label class="f">المصدر</label>${sel('ru_src', Object.entries(SRC_L), w.source)}</div>
     <div><label class="f">المبلغ من</label><input type="text" inputmode="decimal" id="ru_min" value="${w.amountMin || ''}"></div><div><label class="f">المبلغ إلى</label><input type="text" inputmode="decimal" id="ru_max" value="${w.amountMax || ''}"></div></div>
-    <label class="f">الحساب</label>${sel('ru_acc', st.all('accounts').map(a => [a.id, a.name]), w.accountId)}
+    <label class="f">الحساب</label>${sel('ru_acc', st.all('accounts').filter(a => !E.isNoAcc(a)).map(a => [a.id, a.name]), w.accountId)}
     <h3 style="margin-top:16px;font-size:15px">فـ</h3>
     <label class="f">التصنيف</label>${catField(th.categoryId || null, th.subcategoryId || null)}
     <div class="grid2"><div><label class="f">النوع</label>${sel('ru_type', ['Payment', 'PersonTransfer', 'InternalTransfer', 'Refund', 'LoanToPerson'].map(x => [x, TYPE_L[x]]), th.type, 'بدون تغيير')}</div>
@@ -2541,14 +2615,12 @@ const A = {
       if (type === 'CreditCardPayment') { const cards = st.all('accounts').filter(a => a.type === 'credit_card'); extra.targetCardLast4 = t.targetCardLast4 || (cards.length === 1 ? cards[0].last4 : null); }
       E.setType(st, t.id, type, extra);
     } else if (type === 'InternalTransfer' && form.cp && form.cp !== '__new' && form.cp !== t.counterpartyAccountId) { E.setType(st, t.id, type, { counterpartyAccountId: form.cp }); }
-    S.savedCount = 0;
+    S.savedCount = 0; let catChanged = false; S.lastCat = null; S.subOffer = null;
     if (form.hasCat) {
       const cat = form.cat, sub = form.sub;
       if (cat !== (t.categoryId || null) || sub !== (t.subcategoryId || null)) {
-        let scope = 'this';
-        if ((t.merchantId || t.beneficiaryId) && !(E.feeOf(t) > 0 && E.spendEffect(t) === 0)) { scope = await askScope(t.merchantId ? `المحل: ${txTitle(t)}` : `المستفيد: ${txTitle(t)}`); if (!scope) { if (itemsSaved) await persist(); if ((opts && (opts.reopen || opts.flow))) sheetTx(t.id); return false; } }
-        const n = E.setCategory(st, t.id, cat, sub, scope);
-        if (scope !== 'this') S.savedCount = n; // «السابقة والقادمة» أو «القادمة»: العدد يظهر مع «تم الحفظ» في رسالة وحدة
+        applyCat(st, t, cat, sub); // 1.9.0: بدون سؤال النطاق؛ الرسالة تحت فيها الخيارات
+        catChanged = true;
       }
       const t2 = st.get('transactions', t.id);
       if ((t2.recurrenceType || null) !== form.rec || (t2.necessityType || null) !== form.nec) { t2.recurrenceType = form.rec; t2.necessityType = form.nec; st.put('transactions', t2); }
@@ -2562,9 +2634,9 @@ const A = {
     if (!(opts && (opts.reopen || opts.later)) && t3.needsReview) E.markReviewed(st, [t3.id]);
     st.touch(); await persist(); render();
     const nCat = S.savedCount; S.savedCount = 0;
-    if (opts && (opts.flow || opts.later)) { const dn = S.droppedNote; S.droppedNote = null; if (dn || nCat) toast([dn, nCat ? `تصنّفت ${cnt(nCat, 'op')}` : ''].filter(Boolean).join('. '), dn ? 6000 : 2500); return true; }
+    if (opts && (opts.flow || opts.later)) { const dn = S.droppedNote; S.droppedNote = null; if (catChanged) catToast(dn); else if (dn || nCat) toast([dn, nCat ? `تصنّفت ${cnt(nCat, 'op')}` : ''].filter(Boolean).join('. '), dn ? 6000 : 2500); return true; }
     if (!(opts && opts.reopen) && S.newList) renderNewList(); else if (!(opts && opts.reopen)) closeSheet();
-    toast(nCat ? `تم الحفظ، وتصنّفت ${cnt(nCat, 'op')}` : 'تم الحفظ');
+    if (catChanged && (S.lastCat || S.subOffer)) catToast('تم الحفظ'); else toast(nCat ? `تم الحفظ، وتصنّفت ${cnt(nCat, 'op')}` : 'تم الحفظ');
     if (opts && opts.reopen) sheetTx(t.id);
     return true;
   },
@@ -2669,7 +2741,20 @@ const A = {
     if ($('cd_move') && r.cat) $('cd_move').checked = true;
   },
   // 1.6.0: الرئيسي يفتح دايمًا حتى بدون فرعي: تضيف فرعي أو «اختره بدون فرعي»
-  pickMain: (el) => { const id = el.dataset.id; if (S.pick.cat !== id) S.pick.sub = null; S.pick.cat = id; S.pick.stage = 'subs'; renderPick(); },
+  pickMain: (el) => { const id = el.dataset.id; if (!hasSubs(id)) return finishPick({ cat: id, sub: null }); /* 1.9.0: بدون فرعيات = ضغطة وحدة */ if (S.pick.cat !== id) S.pick.sub = null; S.pick.cat = id; S.pick.stage = 'subs'; renderPick(); },
+  catScopeAll: async () => { const L = S.lastCat; if (!L) return; const st = store(); const n = E.setCategory(st, L.txId, L.cat, L.sub, 'all'); S.lastCat = null; await persist('تصنيف السابقة'); render(); toast(`وتصنّفت السابقة بعد (${Math.max(0, n - 1)})`); },
+  catScopeThis: async () => { const L = S.lastCat; if (!L) return; const st = store(), o = st.get(L.prev.kind, L.prev.id); if (o) { o.categoryId = L.prev.categoryId; o.subcategoryId = L.prev.subcategoryId; if (L.prev.kind === 'merchants') o.categorySource = L.prev.categorySource; st.put(L.prev.kind, o); } E.setCategory(st, L.txId, L.cat, L.sub, 'this'); S.lastCat = null; await persist('تصنيف عملية وحدة'); render(); toast('تمام، هذي العملية بس'); },
+  catAddSub: async () => {
+    const O = S.subOffer; if (!O) return; S.subOffer = null; $('toast').classList.add('hide');
+    const p = pickCategory({ cat: O.cat, sub: null }); S.pick.stage = 'new'; S.pick.newParent = O.cat; renderPick();
+    const r = await p; if (!r || !r.cat) return;
+    const st = store(), t = st.get('transactions', O.txId); if (!t) return;
+    const keepThis = t.categorySource === 'user_txn';
+    if (keepThis) E.setCategory(st, t.id, r.cat, r.sub, 'this'); else applyCat(st, t, r.cat, r.sub);
+    S.subOffer = null; await persist('تصنيف فرعي'); render();
+    if (S.sheetKind === 'tx' && S.sheetTxId === t.id) sheetTx(t.id);
+    toast(`صارت «${catPath(r.cat, r.sub)}»`);
+  },
   pickSub: (el) => finishPick({ cat: S.pick.cat, sub: el.dataset.id || null }),
   pickNone: () => finishPick({ cat: null, sub: null }),
   pickBack: () => { S.pick.stage = 'grid'; renderPick(); },
@@ -2735,6 +2820,7 @@ const A = {
     st.put('accounts', a); st.touch(); await persist(); closeSheet(); render(); toast('تم الحفظ');
   },
   editInstrument: (el, ev) => { if (ev) ev.preventDefault(); sheetInstrument(el.dataset.id); },
+  insMine: async (el) => { const st = store(), i = st.get('instruments', el.dataset.id); if (!i) return; i.instrumentOwner = 'me'; i.includeInPersonalSpend = true; st.put('instruments', i); st.touch(); await persist('مالك البطاقة'); render(); toast(`«${i.label}» صارت حقك`); },
   saveInstrument: async (el) => { const st = store(), i = st.get('instruments', el.dataset.id); i.instrumentOwner = $('i_owner').value; i.ownerName = $('i_oname').value.trim() || null; i.includeInPersonalSpend = $('i_inc').checked; st.put('instruments', i); st.touch(); await persist(); closeSheet(); render(); toast('تم الحفظ'); },
   editBeneficiary: (el, ev) => { if (ev) ev.preventDefault(); sheetBeneficiary(el.dataset.id); },
   saveBeneficiary: async (el) => {
@@ -2898,6 +2984,7 @@ Object.assign(A, {
   rvAcc: async (el) => {
     const r = store().get('reviews', el.dataset.id); if (!r) return;
     const accId = $('rvacc_' + r.id).value;
+    if (accId === E.NO_ACC) E.ensureNoAccount(store()); // 1.8.9
     const plan = await E.reprocessMessages(store(), [r.messageId], { forceAccount: { [r.messageId]: accId } });
     if (plan) E.commitSms(store(), plan);
     await persist('تحديد حساب لرسالة'); render(); toast(plan ? smsSummaryText(plan.smsSummary) : 'تم');
@@ -3383,7 +3470,7 @@ function bar(v, max, color) { const w = max > 0 ? Math.max(2, Math.min(100, v / 
 function homeForecastTile() {
   let fc = null; try { fc = cachedFc(); } catch (e) { console.error(e); }
   if (!fc) return '';
-  return `<div class="g" data-action="go" data-view="forecast">${ico('trend')}<div><div class="l">توقع نهاية الدورة</div><div class="v">${money(fc.total)}</div></div></div>`;
+  return `<div class="g" data-action="go" data-view="forecast">${ico('trend')}<div><div class="l">توقع نهاية الدورة${fc.confidence === 'low' ? ' <span class="b w" style="font-size:11px">تقديري</span>' : ''}</div><div class="v">${fc.confidence === 'low' ? '≈ ' : ''}${money(fc.total)}</div></div></div>`;
 }
 function homeAlerts() {
   const al = activeAlerts(); if (!al.length) return '';
@@ -4106,7 +4193,7 @@ function methods150() {
   <li><b>أكثر من دفعة في نفس الدورة</b> (نظام شهري): علامة تنبيه على الالتزام كل مرة (الدورة الحالية واللي قبلها)، وتختار: «دفعاته متغيرة» (يتغير نظامه)، «تعثر من شهر سابق» (أول دفعة تنحسب للدورة اللي قبل)، «دفعة مقدمة للشهر الجاي» (آخر دفعة تنحسب للدورة الجاية)، أو «استثناء لهالشهر بس». وتقدر تعدّل تقسيم الدفعة بعدها. الدفعة اللي علّمتها «تعثر» أو «مقدم» ما تنعد (جاوبت عنها). والاستثناء محفوظ بالدفعات نفسها: لو جات دفعة زيادة في نفس الدورة يرجع ينبهك.</li>
   <li><b>القيمة «ثابت» بعد «متغير»</b>: يرجع المبلغ المعتمد السابق (وإلا آخر فاتورة) وتعدله من خانته. والأرقام اللي تكتبها: «410,5» تنقرأ 410.5 (الفاصلة اللي بعدها رقم أو رقمين عشرية، واللي بعدها 3 أرقام آلاف).</li>
   <li>المتكرر المؤكد لنفس الجهة يمشي على نفس المبلغ في التوقع والحجز (المعتمد، أو متوسط الدفعات إذا القيمة متغيرة).</li></ul><p><b>(1.8.1) المتبقي المتوقع للدورة</b> (في صفحة الالتزامات وصفحة التوقع): لكل التزام معتمد = المتوقع للدورة − المدفوع المنسوب للدورة، وما ينزل تحت صفر. المتوقع للدورة: القيمة المعتمدة (ثابت)، أو متوسط آخر 3 دورات كاملة (دفعات متغيرة)، أو (شهري + قيمة متغيرة) متوسط آخر 3 دفعات <b>قبل هالدورة</b>: دفعات الدورة نفسها ما تدخل المتوسط عشان المتوقع ما يتحرك وأنت تدفع. والشهري اللي قيمته متغيرة (دفعة كل دورة) لو اندفعت فاتورته في الدورة دفعة وحدة، هي مبلغ الدورة الفعلي وما يبقى له شي حتى لو أقل من متوسطه؛ ولو اندفع على دفعتين أو أكثر: المتوقع ناقص المدفوع. المدفوع المنسوب من «سجل الالتزام»، يعني بعد تقسيم التعثر والمقدم. أمثلة: متوقع 1000 ودفعت 300 ثم 200 ← المتبقي 500؛ دفعت 1000 ← صفر؛ دفعت 1200 ← صفر. لو للجهة متكرر مؤكد أسبوعي: المتوقع = المبلغ × عدد مواعيده داخل الدورة؛ وسنوي: ينحسب في دورة موعده بس. والالتزام اللي ما له مبلغ دورة موثوق (دفعات متغيرة وما اكتملت له دورة، أو ما اندفع له شي في هالدورة ولا اللي قبلها، أو له نمط دفع مقترح سنوي أو أسبوعي ما اعتمدت جدوله) ينكتب عليه «توقعه غير مكتمل» وما ينضاف له رقم. والالتزام المعتمد اللي ما له جدول يعتبر شهري (الافتراضي).</p><p> <b>الاكتشاف الآلي</b> (مقترح فقط): نفس التاجر أو المستفيد ونفس الحساب؛ شهري = فاصل 26–35 يوم و3 عمليات على الأقل، أسبوعي = 6–8 أيام و4 عمليات، سنوي = 350–380 يوم وعمليتين؛ كل مبلغ بين 60% و140% من الوسيط؛ وآخر عملية حديثة (شهري 45 يوم، أسبوعي 11، سنوي 400). المبلغ المعتاد = وسيط آخر 3. المرفوض ما يرجع يقترح. بعد تأكيده: عملياته القريبة المبلغ (70%–130% من المعتاد) تصير متكررة (للتكرار والتوقع)، و«نعم، التزام دائم» (1.7.0) تحفظ «التزام دائم» على المحل أو المستفيد نفسه فتشمل كل عملياته. القادم: من آخر عملية + التكرار، والمتأخر لين 7 أيام يبقى مستحق. <b>(1.8.1)</b> لو المحل أو المستفيد التزام معتمد عندك (أو له متكرر مؤكد)، ما يطلع السؤال العام «يبدو أنه متكرر»: يسألك عن الجدول بس «اكتشفنا نمط دفع لهذا الالتزام، هل تريد اعتماد الجدول؟» (وما يغيّر كونه التزام ولا مبلغه المعتمد).</p>
-  <h3 id="m-forecast">معدل الإنفاق المتغير والتوقع</h3><p>الإنفاق المتغير = الإنفاق الحقيقي ناقص «الالتزامات الدائمة» واستثناءاتك (تبدأ فاضية). السحب والخارج غير المعروف يبقون صرف. المعدلات: الدورة الحالية (المتغير ÷ الأيام اللي مضت)، آخر 7 أيام داخل الدورة، والأيام المنقضية (كل الصرف ÷ الأيام). <b>معدل التوقع</b>: 7 أيام أو أكثر = معدل الدورة الحالية؛ أقل = وسيط معدل آخر 3 دورات مكتملة (الدورة المكتملة = انتهت وبياناتك تغطيها من أولها)؛ ما فيه 3 = الدورة الحالية بثقة منخفضة. ما تنخلط أيام دورتين. <b>التوقع</b> = صرف حتى اليوم + <b>المتبقي المتوقع للالتزامات في الدورة</b> + المعدل × الأيام الباقية (بدون اليوم). <b>(1.8.1)</b> المتبقي المتوقع لكل التزام = المتوقع للدورة − المدفوع المنسوب لها (شوف «الالتزامات الدائمة»): ما عاد ينضاف مبلغ الالتزام كامل لمجرد إن له موعد قادم، فالتزام 1000 دفعت منه 500 ينضاف له 500 بس. صفحة التوقع تعرض لكل التزام: المتوقع للدورة، المدفوع، والمتبقي المتوقع، وتكتب «توقعه غير مكتمل» للالتزام اللي ما له مبلغ دورة موثوق بدل ما تخترع له رقم. توقع فرص التوفير يمشي على نفس المتبقي. «المواعيد القادمة» وتنبيه «التزام خلال 3 أيام» وتنبيه السيولة باقية على المواعيد مثل قبل. الفائض المتوقع = دخل الدورة − التوقع. كل رقم مستقبلي عليه «توقع».</p>
+  <h3 id="m-forecast">معدل الإنفاق المتغير والتوقع</h3><p>الإنفاق المتغير = الإنفاق الحقيقي ناقص «الالتزامات الدائمة» واستثناءاتك (تبدأ فاضية). السحب والخارج غير المعروف يبقون صرف. المعدلات: الدورة الحالية (المتغير ÷ الأيام اللي مضت)، آخر 7 أيام داخل الدورة، والأيام المنقضية (كل الصرف ÷ الأيام). <b>معدل التوقع</b>: 7 أيام أو أكثر = معدل الدورة الحالية؛ أقل = وسيط معدل آخر 3 دورات مكتملة (الدورة المكتملة = انتهت وبياناتك تغطيها من أولها)؛ ما فيه 3 = الدورة الحالية بثقة منخفضة، وفي الرئيسية يطلع الرقم بـ«≈» وعلامة «تقديري» (1.9.0). ما تنخلط أيام دورتين. <b>التوقع</b> = صرف حتى اليوم + <b>المتبقي المتوقع للالتزامات في الدورة</b> + المعدل × الأيام الباقية (بدون اليوم). <b>(1.8.1)</b> المتبقي المتوقع لكل التزام = المتوقع للدورة − المدفوع المنسوب لها (شوف «الالتزامات الدائمة»): ما عاد ينضاف مبلغ الالتزام كامل لمجرد إن له موعد قادم، فالتزام 1000 دفعت منه 500 ينضاف له 500 بس. صفحة التوقع تعرض لكل التزام: المتوقع للدورة، المدفوع، والمتبقي المتوقع، وتكتب «توقعه غير مكتمل» للالتزام اللي ما له مبلغ دورة موثوق بدل ما تخترع له رقم. توقع فرص التوفير يمشي على نفس المتبقي. «المواعيد القادمة» وتنبيه «التزام خلال 3 أيام» وتنبيه السيولة باقية على المواعيد مثل قبل. الفائض المتوقع = دخل الدورة − التوقع. كل رقم مستقبلي عليه «توقع».</p>
   <h3 id="m-liq">الأرصدة والسيولة</h3><p>كل رصيد معروف ينحفظ في سجل (الرصيد، وقته، مصدره) وما ينمسح؛ حذف كشف يعلّم رصيده ملغى. رصيد رسالة الحساب الجاري يُستخدم إذا: الحساب معروف (مو مؤقت)، الرسالة انقرأت كاملة وما لها مراجعة، فيها كلمة «الرصيد»، لها وقت (من الرسالة أو وقت وصولها للاختصار)، وأحدث من رصيد الكشف. رسائل البطاقة الائتمانية ما يُؤخذ منها رصيد (المتاح مو سيولة). <b>السيولة القابلة للصرف</b> = الحسابات القابلة للصرف (الجاري والمحفظة تلقائيًا) + النقد − مستحق البطاقات − الأموال المحجوزة. رصيد الحساب = آخر سجل + العمليات بعده؛ مستحق البطاقة = آخر كشف + المشتريات بعده − السداد والاستردادات بعده. الادخار ما يدخل، والحساب غير المحدد يظهر «سيولة غير محددة»، والرصيد الدائن في البطاقة منفصل. السحب المستبعد ما يزيد النقد.</p>
   <h3 id="m-savings">فرص التوفير</h3><p>تدخل الأجزاء الكمالية والمؤهلة للتوفير بس، والتبرعات أبدًا. (1.7.0) الكمالي اللي ما حددت يدخل أو لا يطلع «X ريال غير محدد» مع «حدّدها». لكل تصنيف: الفعلي (أو التوقع لنهاية الدورة الحالية) − الطبيعي؛ الموجب فرصة، والسالب صفر وما يعوّض غيره. الطبيعي: 3 دورات مكتملة أو أكثر = وسيط آخر 3؛ دورتان = تقدير أولي بتحذير؛ دورة = مقارنة بس. سيناريوهات 10% و20% و30% منفصلة.</p>
   <h3 id="m-nec">الضروري والكمالي، السنوي، المقارنات</h3><p>الضرورة لكل جزء من الإنفاق بالسلسلة (أجزاء السحب بضرورة تصنيفها، والرسوم من 1.7.0 بضرورة عمليتها)، واللي ما له ضرورة «غير محدد» ما نخمّنه، ويطلع «X ريال غير محدد» مع «حدّدها»: قائمة التصنيفات اللي صرفها غير محدد في الفترة، وجنب كل وحدة أزرار سريعة (تنحفظ على التصنيف). السنوي من يناير لديسمبر. المقارنات: فترتين (الفرق والنسبة والمتوسط اليومي = الإجمالي ÷ أيام الفترة، وللفترة المفتوحة الأيام اللي مضت)، مدينتين (المجموع، العدد، متوسط العملية)، وعبر الفترات (أسبوع، شهر، دورة، والمتوسط من المكتملة). المسار مالي أو منتجات، ما ينخلطون؛ مسار المنتجات = الأغراض + غير المفصّل (نفس قاعدة تحليل المنتجات).</p>
@@ -4338,8 +4425,8 @@ function itemsUnText(t) {
 }
 function itemsBoxHtml(t) {
   if (!E.canHaveItems(t)) return '';
-  const st = store(), I = itemsState(t), inFlow = S.flow && S.flow.ids[S.flow.i] === t.id;
-  if (!I.rows.some(r => !r.del) && !I.open && !inFlow) return `<div class="txblock" id="itbox"><div class="linkline" data-action="itOpen">${ico('box')}<span>أضف أغراض الفاتورة (اختياري)</span><span class="sp"></span>${ico('plus')}</div></div>`;
+  const st = store(), I = itemsState(t); // 1.9.0: الأغراض مطوية حتى وقت المراجعة (اختيارية، ما تزاحم التصنيف)
+  if (!I.rows.some(r => !r.del) && !I.open) return `<div class="txblock" id="itbox"><div class="linkline" data-action="itOpen">${ico('box')}<span>أضف أغراض الفاتورة (اختياري)</span><span class="sp"></span>${ico('plus')}</div></div>`;
   if (!I.rows.some(r => !r.del)) I.rows.push(blankItemRow());
   const parts = t.transactionType === 'CashWithdrawal' ? (t.cashParts || []) : [];
   const net = new Map(E.itemNet(st, t).map(o => [o.item.id, o]));
@@ -5332,7 +5419,7 @@ function formatReadHtml(t) {
   const i = SR().applyFormat(t, t.sample || ''); if (!i) return '';
   const name = i.merchantRaw || i.beneficiaryRaw || i.counterpartyName || null;
   const amt = i.feeOnTop ? `${esc(fmt(i.grossAmount))} <span class="small muted">= ${esc(fmt(i.amountRead))} + رسوم ${esc(fmt(i.feeAmount))}</span>` : esc(fmt(i.grossAmount)) + (i.feeAmount ? ` <span class="small muted">(منها رسوم ${esc(fmt(i.feeAmount))})</span>` : '');
-  return `<div class="kvbox small" style="margin-top:6px">${readRow('النوع', esc(FAM_L()[t.family] || t.family || ''))}${readRow('المبلغ المحسوب', amt)}${name ? readRow('الاسم', esc(name)) : ''}${i.instrumentLast4 ? readRow('البطاقة', '…' + esc(i.instrumentLast4)) : ''}${i.accountLast4 ? readRow('الحساب', '…' + esc(i.accountLast4)) : ''}${i.balanceAfter != null ? readRow('الرصيد', esc(fmt(i.balanceAfter))) : ''}${i.transactionDate ? readRow('التاريخ', esc(fdate(i.transactionDate, true)) + (i.time ? ' ' + esc(ftime(i.time)) : '')) : ''}</div>`;
+  return `<div class="kvbox small" style="margin-top:6px">${readRow('النوع', esc(FAM_L()[t.family] || t.family || ''))}${readRow('المبلغ المحسوب', amt)}${name ? readRow('الاسم', esc(name)) : ''}${i.instrumentLast4 ? readRow('البطاقة', '…' + esc(i.instrumentLast4)) : ''}${i.accountLast4 ? readRow(t.family === 'sms_transfer_out' || t.family === 'sms_transfer_in' ? 'حسابك' : 'الحساب', '…' + esc(i.accountLast4)) : ''}${i.beneficiaryLast4 && (t.spans || {}).benLast4 ? readRow(fieldLabel('benLast4', t.family).replace('آخر 4 ل', ''), '…' + esc(i.beneficiaryLast4)) : ''}${i.balanceAfter != null ? readRow('الرصيد', esc(fmt(i.balanceAfter))) : ''}${i.transactionDate ? readRow('التاريخ', esc(fdate(i.transactionDate, true)) + (i.time ? ' ' + esc(ftime(i.time)) : '')) : ''}</div>`;
 }
 const fmtBank = (t) => t.sender ? (E.bankLabel(store(), t.sender) || t.sender) : 'بدون بنك (ملصوقة)';
 const sampleBox = (t) => `<div class="raw" style="margin-top:6px">${rawHtml(t.sample || '')}</div>`;
@@ -5374,7 +5461,7 @@ function sheetFormat(id) {
     <div class="small muted">${esc(fmtBank(t))} · ${t.role === 'tx' ? 'عملية' : 'معلومات'} · ${cnt(n, 'msg')} تطابقها</div>
     <label class="f">مثال</label>${sampleBox(t)}
     ${t.role === 'tx' ? `<label class="f">كذا تنقرأ</label>${formatReadHtml(t)}
-      <dl class="kv" style="margin-top:8px"><dt>المتغيرات</dt><dd>${Object.keys(t.spans || {}).map(f => FIELD_L[f] || f).map(esc).join('، ') || '—'}${(t.skips || []).length ? ' · نص يتغير' : ''}</dd>${t.feeMode ? `<dt>الرسوم</dt><dd>${t.feeMode === 'top' ? 'فوق المبلغ' : 'داخل المبلغ'}</dd>` : ''}</dl>` : '<p class="small muted" style="margin-top:8px">الرسائل اللي بهالشكل تنحفظ «معلومات» بدون عملية وبدون سؤال.</p>'}
+      <dl class="kv" style="margin-top:8px"><dt>المتغيرات</dt><dd>${Object.keys(t.spans || {}).map(f => fieldLabel(f, t.family)).map(esc).join('، ') || '—'}${(t.skips || []).length ? ' · نص يتغير' : ''}</dd>${t.feeMode ? `<dt>الرسوم</dt><dd>${t.feeMode === 'top' ? 'فوق المبلغ' : 'داخل المبلغ'}</dd>` : ''}</dl>` : '<p class="small muted" style="margin-top:8px">الرسائل اللي بهالشكل تنحفظ «معلومات» بدون عملية وبدون سؤال.</p>'}
     <div class="btns" style="margin-top:12px"><button class="btn p" data-action="fmtEdit" data-id="${t.id}">${t.role === 'tx' ? 'عدّل' : 'عرّفها عملية'}</button>${pastN ? `<button class="btn" data-action="fmtPastOpen" data-id="${t.id}">الرسائل السابقة (${pastN})</button>` : ''}<button class="btn r" data-action="fmtDelete" data-id="${t.id}">حذف الصيغة</button></div>
     ${pastN ? `<p class="small muted" style="margin-top:8px">${cnt(pastN, 'msg')} سابقة قراءتها الحالية تختلف عن هالصيغة. افتحها وحدد اللي تبيها تتعدل.</p>` : ''}`);
 }
@@ -5384,11 +5471,14 @@ function sheetFormatScope(id, fx) {
   const st = store(), t = st.get('templates', id); if (!E.isFormat(t)) return;
   const imp = E.formatImpact(st, t); if (!imp.total) return;
   const amtN = imp.amountChanges || 0, fxNote = (x) => { const f = fx[x.messageId]; return f ? `${f.cat ? ' · <b>التصنيف يتغير</b>' : ''}${f.loc ? ' · <b>الموقع يصير متجاهل</b>' : ''}` : ''; };
-  const FL = { family: 'النوع', amount: 'المبلغ', name: 'الاسم', method: 'وسيلة الدفع', balance: 'الرصيد', fee: 'الرسوم', date: 'التاريخ' };
+  const FL = { family: 'النوع', amount: 'المبلغ', name: 'الاسم', method: 'وسيلة الدفع', balance: 'الرصيد', fee: 'الرسوم', date: 'التاريخ', account: 'الحساب' };
+  // 1.8.9: الرسائل اللي يتغير حسابها وما فيها رقم حسابك: «على الكل» و«من تاريخ» يحطونها «بدون حساب»، وتختار حسابها من «أختار بيدي»
+  const accTxt = (x) => x.acc && x.fields.includes('account') ? ` (${esc(x.acc.fromName || '—')} ← ${x.acc.ask ? 'تختاره أنت، وإلا «بدون حساب»' : esc(x.acc.toName || '—')})` : '';
+  const askN = imp.changes.filter(x => x.acc && x.acc.ask && x.fields.includes('account') && !x.fields.includes('amount')).length; // اللي مبلغها يتغير ما تتعدل بالجملة أصلًا
   // الأثر غير المباشر محسوب على كل الرسائل (مو بس اللي تنعرض في القائمة)
   const fxCat = imp.changes.filter(x => fx[x.messageId] && fx[x.messageId].cat).length, fxLoc = imp.changes.filter(x => fx[x.messageId] && fx[x.messageId].loc).length;
   const rows = imp.infoToTx.map(x => ({ d: x.date, txt: `كانت «معلومات» ← عملية <span class="num">${fmt(x.after.amount)}</span>${x.after.name ? ` · <bdi>${esc(x.after.name)}</bdi>` : ''}` }))
-    .concat(imp.changes.map(x => ({ d: x.date, txt: `يتغير: ${x.fields.map(f => FL[f] || f).join('، ')}${x.fields.includes('amount') ? ` (<span class="num">${fmt(x.before.amount)}</span> ← <span class="num">${fmt(x.after.amount)}</span>)` : ''}${x.newDate ? ` (${fdate(x.oldDate, true)} ← ${fdate(x.newDate.date, true)})` : ''}${x.limited ? ' · مدموجة مع كشف: وسيلة الدفع والاسم بس' : ''}${x.amountConflict ? ' · <b>المبلغ مختلف عن الكشف: حددها بيدك وتطلع «اختلاف بين مصدرين»</b>' : x.fields.includes('amount') ? ' · <b>المبلغ يتغير: حددها بيدك</b>' : ''}${fxNote(x)}` })))
+    .concat(imp.changes.map(x => ({ d: x.date, txt: `يتغير: ${x.fields.map(f => FL[f] || f).join('، ')}${x.fields.includes('amount') ? ` (<span class="num">${fmt(x.before.amount)}</span> ← <span class="num">${fmt(x.after.amount)}</span>)` : ''}${x.newDate ? ` (${fdate(x.oldDate, true)} ← ${fdate(x.newDate.date, true)})` : ''}${accTxt(x)}${x.limited ? ' · مدموجة مع كشف: وسيلة الدفع والاسم بس' : ''}${x.amountConflict ? ' · <b>المبلغ مختلف عن الكشف: حددها بيدك وتطلع «اختلاف بين مصدرين»</b>' : x.fields.includes('amount') ? ' · <b>المبلغ يتغير: حددها بيدك</b>' : ''}${fxNote(x)}` })))
     .sort((a, b) => String(b.d).localeCompare(String(a.d)));
   openSheet(`<h3>الرسائل السابقة بنفس الشكل<span class="sp"></span><button class="close" data-action="closeSheet">×</button></h3>
     <p class="small">الصيغة «${esc(t.name || '')}» تطابق <b>${cnt(imp.total, 'msg')}</b> سابقة قراءتها تختلف${imp.infoToTx.length ? `: ${imp.infoToTx.length === 1 ? 'وحدة' : imp.infoToTx.length === 2 ? 'ثنتين' : imp.infoToTx.length} ${imp.infoToTx.length === 1 ? 'كانت «معلومات» وبتصير عملية' : 'كانوا «معلومات» وبيصيرون عمليات'}` : ''}${imp.changes.length ? `${imp.infoToTx.length ? '، و' : ': '}${cnt(imp.changes.length, 'op')} بتتصحح` : ''}. الرسائل الجاية تمشي على الصيغة في كل الأحوال. والسابقة؟</p>
@@ -5398,6 +5488,7 @@ function sheetFormatScope(id, fx) {
     <label class="f"><input type="radio" name="fs_mode" value="from" id="fs_from_r"> من تاريخ محدد:</label><input type="date" id="fs_from" data-change="fsFromPick" min="${imp.minDate || ''}" max="${E.todayISO()}" value="${imp.minDate || ''}">
     <label class="f"><input type="radio" name="fs_mode" value="pick"> أختار بيدي (أحدد الرسائل اللي تتعدل والباقي يبقى)</label>
     <div class="btns" style="margin-top:8px"><button class="btn" data-action="fmtPastOpen" data-id="${t.id}">عرض الرسائل السابقة (${imp.total})</button></div>
+    ${askN ? `<p class="small"><b>${askN === 1 ? 'رسالة وحدة يتغير حسابها وما فيها' : cnt(askN, 'msg') + ' يتغير حسابها وما فيها'} رقم حسابك</b>: «على الكل» و«من تاريخ» يحطونها «بدون حساب». تبي تختار حسابها؟ «أختار بيدي».</p>` : ''}
     ${amtN ? `<p class="small warn-t"><b>${amtN === 1 ? 'رسالة وحدة مبلغها' : cnt(amtN, 'msg') + ' مبلغها'} بيتغير</b>: المبلغ ما يتغير بالجملة. «على الكل» و«من تاريخ» يعدلون الباقي، وهذي تحددها بيدك من «أختار بيدي».</p>` : ''}
     ${fxCat || fxLoc ? `<p class="small warn-t"><b>أثر غير مباشر لو طبّقت على الكل:</b> ${[fxCat ? `${cnt(fxCat, 'op')} بيتغير تصنيفها` : '', fxLoc ? `${cnt(fxLoc, 'op')} بيصير موقعها متجاهل` : ''].filter(Boolean).join('، و')} (لأن المحل أو النوع بيتغير). تفاصيل كل رسالة في «عرض الرسائل السابقة».</p>` : ''}
     ${rows.length > 40 ? `<p class="small muted">القائمة فوق تعرض أحدث 40 من ${rows.length}. الباقي كله في «عرض الرسائل السابقة».</p>` : ''}
@@ -5453,7 +5544,7 @@ Object.assign(A, {
     const r = await E.applyFormatScope(st, el.dataset.id, { mode, from }); if (r && r.busy) return; if (!r || r.error) return toast('ما قدرت أطبّقها على الرسائل السابقة. جرّب مرة ثانية');
     E.detectRecurring(st);
     await persist('تطبيق صيغة على رسائل سابقة'); closeSheet(null); render();
-    toast([r.created ? `${r.created === 1 ? 'عملية جديدة' : r.created + ' عمليات جديدة'} من رسائل كانت معلومات` : '', r.corrected ? `تصححت ${cnt(r.corrected, 'op')}` : '', r.reviews ? `${r.reviews} للمراجعة` : '', r.amountLeft ? `${r.amountLeft === 1 ? 'رسالة وحدة مبلغها' : cnt(r.amountLeft, 'msg') + ' مبلغها'} بيتغير ما تعدلت: حددها بيدك من صفحة الصيغة ← «الرسائل السابقة»` : ''].filter(Boolean).join('، ') || 'ما تغيّر شي', 8000);
+    toast([r.created ? `${r.created === 1 ? 'عملية جديدة' : r.created + ' عمليات جديدة'} من رسائل كانت معلومات` : '', r.corrected ? `تصححت ${cnt(r.corrected, 'op')}` : '', r.accounts ? `${cnt(r.accounts, 'op')} تغيّر حسابها` : '', r.reviews ? `${r.reviews} للمراجعة` : '', r.amountLeft ? `${r.amountLeft === 1 ? 'رسالة وحدة مبلغها' : cnt(r.amountLeft, 'msg') + ' مبلغها'} بيتغير ما تعدلت: حددها بيدك من صفحة الصيغة ← «الرسائل السابقة»` : ''].filter(Boolean).join('، ') || 'ما تغيّر شي', 8000);
   },
 });
 
@@ -5741,6 +5832,7 @@ Object.assign(A, {
   selStart: () => { S.sel = new Set(); render(); },
   toggleSel: (el) => { if (S.lpSuppress && Date.now() < S.lpSuppress) return; const id = el.dataset.id; if (S.sel.has(id)) S.sel.delete(id); else S.sel.add(id); refreshSel(); },
   // الرسوم
+  nameAccept: async (el) => { const st = store(), t = st.get('transactions', el.dataset.id), c = t && E.nameSuggestion(st, t); if (!c) return; applyCat(st, t, c, null); await persist('تصنيف مقترح'); render(); afterTx(t.id); catToast('تصنفت «' + E.catName(st, c) + '»'); },
   feeAccept: async (el) => { const st = store(), t = st.get('transactions', el.dataset.id), c = t && E.feeSuggestion(st, t); if (!c) return; E.setCategory(st, t.id, c, null, 'this'); await persist('تصنيف رسوم'); render(); afterTx(t.id); toast('تصنفت «' + E.catName(st, c) + '»'); },
   // الالتزامات الدائمة
   commitOpen: (el) => { S.cmSplit = null; sheetCommit(el.dataset.k); },
@@ -6076,7 +6168,15 @@ function subSync() {
 }
 
 /* ---------- الرسائل السابقة عند تعديل صيغة ---------- */
-const FP_L = { family: 'النوع', amount: 'المبلغ', name: 'الاسم', method: 'وسيلة الدفع', fee: 'الرسوم', balance: 'الرصيد', date: 'التاريخ' };
+const FP_L = { family: 'النوع', amount: 'المبلغ', name: 'الاسم', method: 'وسيلة الدفع', fee: 'الرسوم', balance: 'الرصيد', date: 'التاريخ', account: 'الحساب' };
+// 1.8.9: صف الحساب في «الرسائل السابقة»: الجديد، أو تختاره (اللي ما تختار له يصير «بدون حساب»)
+function fpAccRow(r, X) {
+  if (!r.acc || !r.fields.includes('account')) return '';
+  const st = store(), cur = X.acc && X.acc[r.messageId];
+  const to = r.acc.ask ? `<select data-fpacc="${esc(r.messageId)}" style="max-width:100%"><option value="${E.NO_ACC}">بدون حساب</option>${moveTargets(null).filter(a => a.id !== r.acc.from).map(a => `<option value="${a.id}" ${cur === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select>`
+    : esc(r.acc.toName || '—') + (r.acc.auto ? ' <span class="small muted">(جديد، من الرسالة)</span>' : '');
+  return `<tr class="df"><td class="k">الحساب</td><td>${esc(r.acc.fromName || '—')}</td><td>${to}</td></tr>`;
+}
 // 1.8.1: الأثر غير المباشر (من E.formatEffects): تصنيف يتغير أو موقع يصير متجاهل بسبب محل أو نوع جديد
 function fmtFxHtml(fx) {
   if (!fx) return '';
@@ -6108,7 +6208,7 @@ function vFmtPast() {
     else {
       const keys = ['family', 'amount', 'name', 'method', 'fee', 'balance'].filter(k => r.fields.includes(k) || k === 'amount' || k === 'name' || r.before[k] != null || r.after[k] != null);
       table = `<table class="mdt"><thead><tr><th class="k"></th><th>القراءة الحالية</th><th>بالصيغة المعدلة</th></tr></thead><tbody>${keys.map(k => `<tr class="${r.fields.includes(k) ? 'df' : ''}"><td class="k">${FP_L[k]}</td><td>${val(r.before, k)}</td><td>${val(r.after, k)}</td></tr>`).join('')}
-        <tr class="${r.fields.includes('date') ? 'df' : ''}"><td class="k">التاريخ</td><td>${fdate(r.oldDate, true)}</td><td>${r.newDate ? fdate(r.newDate.date, true) : fdate(r.oldDate, true)}</td></tr></tbody></table>${r.limited ? `<div class="small muted" style="margin-top:4px">مدموجة مع كشف: يتعدل وسيلة الدفع والاسم الناقص بس.${r.amountConflict ? ` <b class="warn-t">المبلغ ما يتغير مباشرة</b>: مبلغ العملية الحالي <span class="num">${fmt(r.curAmount)}</span>، ولو حددتها يطلع لك «اختلاف بين مصدرين» تقرر فيه أي مبلغ تعتمد. الحالي يبقى محسوب لين تقرر.` : ''}</div>` : r.fields.includes('amount') ? `<div class="small" style="margin-top:4px"><b class="warn-t">المبلغ بيتغير</b> من <span class="num">${fmt(r.curAmount)}</span> إلى <span class="num">${fmt(r.after.amount)}</span>، وينكتب في «سجل التعديلات».</div>` : ''}${fmtFxHtml((X.fx || {})[r.messageId])}`;
+        <tr class="${r.fields.includes('date') ? 'df' : ''}"><td class="k">التاريخ</td><td>${fdate(r.oldDate, true)}</td><td>${r.newDate ? fdate(r.newDate.date, true) : fdate(r.oldDate, true)}</td></tr>${fpAccRow(r, X)}</tbody></table>${r.acc && r.acc.ask ? '<div class="small muted" style="margin-top:4px">الرسالة ما فيها رقم حسابك: اختر حسابها (تنحدد الرسالة)، واللي ما تختار له يصير «بدون حساب».</div>' : ''}${r.limited ? `<div class="small muted" style="margin-top:4px">مدموجة مع كشف: يتعدل وسيلة الدفع والاسم الناقص بس.${r.amountConflict ? ` <b class="warn-t">المبلغ ما يتغير مباشرة</b>: مبلغ العملية الحالي <span class="num">${fmt(r.curAmount)}</span>، ولو حددتها يطلع لك «اختلاف بين مصدرين» تقرر فيه أي مبلغ تعتمد. الحالي يبقى محسوب لين تقرر.` : ''}</div>` : r.fields.includes('amount') ? `<div class="small" style="margin-top:4px"><b class="warn-t">المبلغ بيتغير</b> من <span class="num">${fmt(r.curAmount)}</span> إلى <span class="num">${fmt(r.after.amount)}</span>، وينكتب في «سجل التعديلات».</div>` : ''}${fmtFxHtml((X.fx || {})[r.messageId])}`;
     }
     return `<div class="fpc ${on ? 'on' : ''}"><div class="top" data-action="fmtPastTog" data-id="${r.messageId}"><span class="ck">${on ? '✓' : ''}</span><div class="m"><div class="small muted">${fdate(r.date, true)} · ${on ? 'تتعدل' : 'تبقى مثل ما هي'}</div>${open ? '' : `<div class="one"><bdi>${esc(first)}</bdi></div>`}</div></div>
       ${open ? `<div class="raw" style="margin-top:6px">${rawHtml((m && m.text) || '')}</div>` : ''}<a class="small" data-action="fmtPastText" data-id="${r.messageId}">${open ? 'إخفاء النص' : 'النص كامل'}</a>${table}</div>`;
@@ -6306,7 +6406,7 @@ Object.assign(A, {
     toast(v === '__new' ? `صارت في «${name}»` : n ? `تم على ${cnt(n, 'op')}` : 'ما تغيّر شي');
   },
   // الرسائل السابقة للصيغة
-  fmtPastOpen: async (el) => { const t = store().get('templates', el.dataset.id); if (!E.isFormat(t)) return; if ($('sheet').innerHTML) closeSheet(null); const X = { id: t.id, sel: new Set(), open: new Set(), limit: 60, fx: {} }; S.fmtPast = X; go('fmtpast');
+  fmtPastOpen: async (el) => { const t = store().get('templates', el.dataset.id); if (!E.isFormat(t)) return; if ($('sheet').innerHTML) closeSheet(null); const X = { id: t.id, sel: new Set(), open: new Set(), limit: 60, fx: {}, acc: {} }; S.fmtPast = X; go('fmtpast');
     try { X.fx = await E.formatEffects(store(), t.id); } catch (e) { X.fx = {}; } // 1.8.1: الأثر غير المباشر ينحسب على نسخة مؤقتة ويطلع في المعاينة
     if (S.fmtPast === X && S.view === 'fmtpast' && Object.keys(X.fx).length) { const y = window.scrollY; render(); window.scrollTo(0, y); } },
   fmtPastTog: (el) => { const X = S.fmtPast; if (!X) return; const id = el.dataset.id; if (X.sel.has(id)) X.sel.delete(id); else X.sel.add(id); const y = window.scrollY; render(); window.scrollTo(0, y); },
@@ -6316,13 +6416,13 @@ Object.assign(A, {
   fmtPastMore: () => { const X = S.fmtPast; if (!X) return; X.limit = (X.limit || 60) + 60; render(); },
   fmtPastApply: async () => {
     const X = S.fmtPast, st = store(); if (!X || !X.sel.size) return;
-    const r = await E.applyFormatScope(st, X.id, { mode: 'ids', ids: Array.from(X.sel) }); if (r && r.busy) return; if (!r || r.error) return toast('ما قدرت أطبّقها. جرّب مرة ثانية');
+    const r = await E.applyFormatScope(st, X.id, { mode: 'ids', ids: Array.from(X.sel), accounts: X.acc || {} }); if (r && r.busy) return; if (!r || r.error) return toast('ما قدرت أطبّقها. جرّب مرة ثانية');
     E.detectRecurring(st);
     await persist('تطبيق صيغة على رسائل سابقة (اختيار يدوي)' + (r.amounts ? `: تغيّر مبلغ ${cnt(r.amounts, 'op')}` : '') + (r.conflicts ? `، و${cnt(r.conflicts, 'op')} لـ«اختلاف بين مصدرين»` : '')); X.sel.clear();
     const left = fmtPastRows(st.get('templates', X.id)).length;
     try { X.fx = left ? await E.formatEffects(st, X.id) : {}; } catch (e) { X.fx = {}; }
     if (!left) goUp('formats'); else { render(); window.scrollTo(0, 0); }
-    toast([r.created ? `${r.created === 1 ? 'عملية جديدة' : r.created + ' عمليات جديدة'} من رسائل كانت معلومات` : '', r.corrected ? `تعدلت ${cnt(r.corrected, 'op')}` : '', r.amounts ? `منها ${cnt(r.amounts, 'op')} تغيّر مبلغها` : '', r.conflicts ? `${cnt(r.conflicts, 'op')} مربوطة بكشف ومبلغها مختلف: تنتظرك في «المراجعة» ← «اختلاف بين مصدرين»` : '', r.reviews ? `${r.reviews} للمراجعة` : '', left ? `باقي ${cnt(left, 'msg')} ما تعدلت` : ''].filter(Boolean).join('، ') || 'ما تغيّر شي', 8000);
+    toast([r.created ? `${r.created === 1 ? 'عملية جديدة' : r.created + ' عمليات جديدة'} من رسائل كانت معلومات` : '', r.corrected ? `تعدلت ${cnt(r.corrected, 'op')}` : '', r.amounts ? `منها ${cnt(r.amounts, 'op')} تغيّر مبلغها` : '', r.accounts ? `${cnt(r.accounts, 'op')} تغيّر حسابها` : '', r.conflicts ? `${cnt(r.conflicts, 'op')} مربوطة بكشف ومبلغها مختلف: تنتظرك في «المراجعة» ← «اختلاف بين مصدرين»` : '', r.reviews ? `${r.reviews} للمراجعة` : '', left ? `باقي ${cnt(left, 'msg')} ما تعدلت` : ''].filter(Boolean).join('، ') || 'ما تغيّر شي', 8000);
   },
 });
 
@@ -6443,9 +6543,9 @@ const FAQ = [
   { id: 'tx-delete', t: 'txs', q: 'كيف أحذف عملية، وكيف أرجعها؟', k: 'حذف مسح ازالة محذوفة سلة ارجاع استرجاع رجعها',
     s: ['افتح العملية واضغط «حذف».', 'ترجعها من «المحذوفة» في آخر صفحة «العمليات»: اضغط «رجّعها».'],
     n: 'المحذوفة ما تنحسب في أي رقم. ولو جات نفس العملية مرة ثانية من كشف أو رسالة، التطبيق يسألك قبل ما يرجعها.', go: 'deleted', m: 'm-exclude' },
-  { id: 'tx-new', t: 'txs', q: 'وش يعني «عملية جديدة ما راجعتها»؟', k: 'عملية جديدة ما راجعتها مراجعة لاحقا تم التالية كمل المراجعة',
+  { id: 'tx-new', t: 'txs', q: 'وش يعني «عملية جديدة ما راجعتها»؟', k: 'عملية جديدة ما راجعتها مراجعة لاحقا تم التالية كمل المراجعة احفظ وكمل تخط نقطة زرقا راجعها',
     p: 'عمليات جات من الرسائل وأجّلت مراجعتها أو وصلت وأنت مشغول. المراجعة تكمّل فيها التصنيف والأغراض والمدينة والمجموعة، وما تغيّر أي رقم. (1.8.4) المصنفة من قبل ومدينتها معتمدة تنعتمد لحالها وما تنتظرك هنا.',
-    s: ['من «الرئيسية» اضغط «كمّل المراجعة» (أو من «المراجعة»).', 'تطلع لك وحدة ورا الثانية: «تم، التالية» أو «مراجعة لاحقًا».'], go: 'reviewc', m: 'm-newtx' },
+    s: ['من «الرئيسية» اضغط «راجعها» في بطاقة «يحتاج منك» (أو من «المراجعة»).', 'تطلع لك وحدة ورا الثانية: «احفظ وكمّل» أو «تخطّ».'], go: 'reviewc', m: 'm-newtx' },
   { id: 'tx-auto', t: 'txs', q: 'ليش بعض العمليات الجديدة ما طلعت لي؟ ووش يعني «اعتمدتها تلقائيًا»؟', k: 'اعتماد تلقائي اعتمدتها تلقائيا ما طلعت عملية جديدة مصنفة من قبل مدينة معتمدة وصلت عمليات',
     p: 'من 1.8.4: العملية الجديدة من رسالة تنعتمد لحالها إذا تصنيفها من تصنيف حددته أنت قبل لمحلها أو للمستفيد، ولها مدينة معتمدة، وما فيها شي ينتظر قرارك (مثل «أي محل؟» أو بطاقة جديدة). تطلع لك رسالة بعددها، مثل «وصلت 5 عمليات: 3 اعتمدتها تلقائيًا»، والباقي يطلع لك عادي.',
     n: 'الأونلاين واللي بدون موقع تطلع لك دايم. المعتمدة تلقائيًا تلقاها في «العمليات» وتعدّلها متى ما بغيت، والاعتماد ما يغيّر أي رقم.', go: 'txs', goL: 'افتح «العمليات»', m: 'm-newtx' },
@@ -6454,8 +6554,8 @@ const FAQ = [
 
   /* ===== التصنيفات والمحلات ===== */
   { id: 'cat-tx', t: 'cats', q: 'كيف أصنّف عملية؟', k: 'تصنيف صنف عملية بدون تصنيف فئة category',
-    s: ['افتح العملية.', 'اضغط زر التصنيف اللي فوق (مكتوب عليه «بدون تصنيف» أو التصنيف الحالي).', 'اختر التصنيف الرئيسي، ثم الفرعي أو «اختره بدون فرعي».'],
-    n: 'لو العملية من محل يسألك التعديل على وش: «هذه العملية فقط»، «العمليات القادمة»، أو «السابقة والقادمة».', m: 'm-cats' },
+    s: ['افتح العملية.', 'اضغط زر التصنيف اللي فوق (مكتوب عليه «بدون تصنيف» أو التصنيف الحالي).', 'اختر التصنيف. لو ما له فرعي يتحفظ على طول، ولو له فرعيات اختر واحد أو «اختره بدون فرعي».'],
+    n: 'لو العملية من محل أو مستفيد: التصنيف ينطبق عليها وعلى اللي بعدها منه. الرسالة تحت فيها «والسابقة بعد» لو تبي السابقة كمان، و«هذي بس» لو تبيه لهذي العملية بس، و«+ فرعي» لو التصنيف ما له فرعي وتبي تضيف.', m: 'm-cats' },
   { id: 'cat-shop', t: 'cats', q: 'كيف أصنّف محل مرة وحدة لكل عملياته؟', k: 'محل محلات تاجر تصنيف كل عملياته مرة وحدة تلقائي',
     s: ['افتح «المزيد» ← «المحلات».', 'اضغط المحل (وفيه فلتر «بدون تصنيف» فوق).', 'اختر «التصنيف» واضغط «حفظ».'],
     n: 'يمشي على كل عملياته السابقة والجاية، ما عدا اللي صنفتها بيدك لعملية وحدة.', go: 'merchants', m: 'm-shops' },
@@ -6545,6 +6645,17 @@ const FAQ = [
   { id: 'sms-card', t: 'sms', q: 'طلعت لي «بطاقة …1234» ومالكها غير محدد، وش أسوي؟', k: 'بطاقة جديدة مالك غير محدد لمن لي لشخص ثاني اداة دفع',
     p: 'رسالة جات ببطاقة ما يعرفها التطبيق. عملياتها تنحسب في صرفك مؤقتًا لين تحدد.',
     s: ['افتح «الحسابات» وانزل لـ«أدوات الدفع».', 'اضغط البطاقة واختر «المالك».', 'لو مو لك: شيل علامة «تدخل عملياتها في إنفاقي الشخصي» واضغط «حفظ».'], go: 'accounts', m: 'm-newcard' },
+  { id: 'acc-move', t: 'sms', q: 'عملية انحفظت على حساب غلط (أو على «حساب …1234» مو لي)، كيف أغيّره؟', k: 'حساب غلط تغيير حساب العملية نقل عملية حساب مؤقت ليس حسابي رقم المستفيد حساب جديد من رسالة',
+    p: 'تقدر تغيّر حساب أي عملية جات من رسالة أو أدخلتها بيدك. اللي من كشف حسابها ثابت.',
+    s: ['افتح العملية.', 'اضغط «تغيير» جنب اسم الحساب.', 'اختر الحساب الصحيح (أو «بدون حساب») واضغط «انقلها».', 'لو في الحساب عملية تشبهها يسألك: «نفس العملية: ادمجها» أو «عمليتان منفصلتان».'],
+    n: 'الحساب اللي انضاف تلقائي من رسالة ينحذف لحاله أول ما يفضى (إلا لو له عمليات في «المحذوفة»: تحذفه بيدك). ولو السبب صيغة الرسالة (رقم المستفيد انقرأ حسابك)، عدّل الصيغة («المزيد» ← «الصيغ» ← الصيغة ← «عدّل») وحط الرقم في «آخر 4 لحساب المستفيد». بعد «حفظ» اختر «أختار بيدي» وحدد حساب كل رسالة سابقة (و«على الكل» يحطها «بدون حساب»).', go: 'accounts', m: 'm-noacc' },
+  { id: 'acc-delete', t: 'sms', q: 'كيف أحذف حساب؟', k: 'حذف حساب شيل حساب حساب زايد حساب فاضي ازالة',
+    p: 'الحساب ينحذف بس لو ما عليه ولا عملية، عشان الحذف ما يحذف أي عملية.',
+    s: ['«الحسابات» ← اضغط الحساب.', 'لو فيه شي يمنع الحذف يطلع لك السبب. عمليات: «عملياته» وغيّر حسابها (اللي من رسالة أو يدوي)، أو احذفها. عملية تنتظر في «المراجعة»: قرر فيها.', 'لما يفضى يطلع «حذف الحساب».'],
+    n: 'عملياته اللي في «المحذوفة» تنتقل لـ«بدون حساب» وتقدر ترجعها. والحساب اللي انضاف تلقائي من رسالة ينحذف لحاله لما يفضى تمامًا.', go: 'accounts', m: 'm-noacc' },
+  { id: 'acc-none', t: 'sms', q: 'وش «بدون حساب»؟', k: 'بدون حساب اي حساب حساب غير معروف رسالة بدون رقم حساب',
+    p: 'لعملية ما تعرف حسابها (مثل حوالة رسالتها ما فيها رقم حسابك). تختاره من «أي حساب؟» في «المراجعة»، أو تنقل له عملية.',
+    s: ['تنحسب في صرفك عادي، بس ما لها رصيد.', 'لما ترفع كشف فيه نفس العملية (والأدلة تكفي) تندمج معه وتاخذ حسابه.', 'تقدر تنقلها لحسابها بيدك أي وقت من «تغيير» جنب الحساب.'], go: 'accounts', m: 'm-noacc' },
   { id: 'sms-words', t: 'sms', q: 'وش هي «كلمات قراءة الرسائل»؟', k: 'كلمات قراءة الرسائل اقتراح apple pay اونلاين وسيلة الدفع',
     p: 'كلمات يستخدمها التطبيق للاقتراح لما تعرّف صيغة جديدة (نوع العملية، اسم المحل، الرصيد)، ولوسيلة الدفع (Apple Pay وأونلاين). الرسالة نفسها ما تنقرأ إلا بصيغة معتمدة.', go: 'smswords', m: 'm-words' },
 
@@ -7551,6 +7662,89 @@ Object.assign(A, {
       const np = r.newProducts ? ` (منها ${r.newProducts === 1 ? 'منتج جديد' : cnt(r.newProducts, 'prod') + ' جديدة'})` : '';
       toast(r.linked ? `انضاف ${cnt(r.items, 'item')} للعملية${np}${r.skipped ? `، و${r.skipped === 1 ? 'واحد موجود فيها ما تكرر' : cnt(r.skipped, 'item') + ' موجودة فيها ما تكررت'}` : ''}` : `انضاف ${cnt(r.added, 'price')} «من فاتورة»${np}${S.view === 'stores' ? '' : '. تلقاها في «المتاجر والمنتجات»'}`, 6000);
     } finally { S.ivBusy = false; }
+  },
+});
+
+/* ================= 1.8.9: «بدون حساب»، وتغيير حساب العملية، وصفحة الحساب وحذفه، وصيغة الحوالة بالمجموعات ================= */
+const CSS189 = `.fgroups{display:grid;gap:8px;margin:14px 0 10px}.fgrp{border:1px solid var(--line,#e6e8f0);border-radius:14px;padding:8px 10px}.fgrp .fgh{font-size:12px;color:var(--muted,#6b7080);font-weight:700;margin-bottom:6px}.fgrp .fchips{margin:0}.fgroups>.fchips{margin:2px 0 0}`;
+try { document.head.insertAdjacentHTML('beforeend', `<style id="css189">${CSS189}</style>`); } catch (e) { /* بدون DOM */ }
+const MOVE_ERR = { statement: 'هذي العملية جات من كشف حساب، والكشف يثبت حسابها', cash: 'عملية المحفظة النقدية ما يتغير حسابها', missing: 'العملية ما عادت موجودة', account: 'اختر حساب', same: 'هي على هالحساب أصلًا', candidate: 'العملية اللي اخترتها ما عادت موجودة' };
+// الحسابات اللي تنتقل لها عملية: كل حساباتك ما عدا النقد و«بدون حساب» (له خيار لحاله)
+const moveTargets = (exceptId) => store().all('accounts').filter(a => a.type !== 'cash' && !E.isNoAcc(a) && a.id !== exceptId).sort((a, b) => Number(!!a.autoCreated) - Number(!!b.autoCreated) || String(a.name).localeCompare(String(b.name), 'ar'));
+// الحساب: عملياته، وتعديله، وحذفه لو فاضي
+function sheetAccountView(id) {
+  const st = store(), a = st.get('accounts', id); if (!a) return closeSheet();
+  const u = E.accountUsage(st, id), none = E.isNoAcc(a);
+  const why = [u.txs ? cnt(u.txs, 'op') : '', u.held ? `${u.held === 1 ? 'عملية تنتظر' : cnt(u.held, 'op') + ' تنتظر'} قرارك في «المراجعة»` : '', u.links ? `${cnt(u.links, 'op')} مربوطة فيه (تحويل بين حساباتك)` : '', u.imports ? 'كشوف مستوردة له' : '', u.templates ? 'قالب كشف مربوط فيه' : '', u.rules ? 'قاعدة فيها شرطه' : '', u.recurring ? 'التزام متكرر مؤكد عليه' : '', u.roundUp ? 'وجهة التقريب' : ''].filter(Boolean);
+  openSheet(`<h3>${esc(a.name)}<span class="sp"></span><button class="close" data-action="closeSheet" aria-label="إغلاق">×</button></h3>
+    <div class="small muted">${none ? 'العمليات اللي ما تعرف حسابها. تنحسب في صرفك عادي، ولما ترفع كشف فيه نفس العملية تندمج معه وتاخذ حسابه.' : [a.bank, ACC_L[a.type], a.last4 ? '…' + a.last4 : null].filter(Boolean).map(esc).join(' · ')}</div>
+    ${a.autoCreated ? '<p class="small muted">انضاف تلقائي من رسالة بنك ما يعرف التطبيق حسابها. لو طلع غلط: افتح عملياته وغيّر حسابها، وأول ما يفضى ينحذف لحاله (لو له عمليات في «المحذوفة» تحذفه من هنا).</p>' : ''}
+    <div class="list" style="margin-top:10px"><div class="it" data-action="accTxs" data-id="${esc(a.id)}">${icCircle({ color: PAL.blue, icon: 'list' }, 's')}<div class="m"><div class="t">عملياته</div><div class="s">${u.txs ? cnt(u.txs, 'op') : 'ما عليه عمليات'}${u.deleted ? ` · ${u.deleted} في «المحذوفة»` : ''}</div></div>${ico('chevL', 'chev')}</div></div>
+    ${u.empty ? '' : `<p class="small muted" style="margin-top:8px">ما ينحذف لأن عليه: ${why.join('، ')}. تقدر تغيّر حساب العمليات اللي جات من رسالة أو أدخلتها بيدك (من العملية نفسها: «تغيير» جنب الحساب)، واللي من كشف تبقى عليه.</p>`}
+    <div class="btns" style="margin-top:12px">${none ? '' : `<button class="btn" data-action="editAccount" data-id="${esc(a.id)}">تعديل</button>`}${u.empty && a.type !== 'cash' ? `<button class="btn r" data-action="accDelete" data-id="${esc(a.id)}">${ico('trash')} حذف الحساب</button>` : ''}</div>`);
+  S.sheetKind = 'accview';
+}
+function sheetTxAccMove(id) {
+  const st = store(), t = st.get('transactions', id), why = E.moveBlock(st, t); if (why) return toast(MOVE_ERR[why] || 'ما يتغير حسابها', 5000);
+  const cur = st.get('accounts', t.accountId), opts = moveTargets(t.accountId);
+  openSheet(`<h3>غيّر حساب العملية<span class="sp"></span><button class="close" data-action="openTx" data-id="${esc(t.id)}" aria-label="رجوع">×</button></h3>
+    <div class="kvbox" style="font-size:12.5px">${txMini(t)}</div>
+    <label class="f">حسابها الحين</label><div><b>${esc(cur ? cur.name : '—')}</b></div>
+    <label class="f">انقلها إلى</label><select id="mv_acc"><option value="">اختر…</option>${opts.map(a => `<option value="${esc(a.id)}">${esc(a.name)}${a.autoCreated ? ' (من رسالة)' : ''}</option>`).join('')}${E.isNoAcc(t.accountId) ? '' : `<option value="${E.NO_ACC}">بدون حساب</option>`}</select>
+    <p class="small muted">تصنيفها وأغراضها ومدينتها وملاحظاتها تبقى. ولو في الحساب الجديد عملية تشبهها (نفس المبلغ وقريبة في التاريخ) يسألك هل هي نفسها.</p>
+    <div class="btns" style="margin-top:12px"><button class="btn p" data-action="txAccMoveGo" data-id="${esc(t.id)}">انقلها</button><button class="btn" data-action="openTx" data-id="${esc(t.id)}">رجوع</button></div>`);
+  S.sheetKind = 'accmove';
+}
+function sheetMoveDup(id, to, cands) {
+  const st = store(), t = st.get('transactions', id), a = st.get('accounts', to); if (!t || !a) return;
+  openSheet(`<h3>نفس العملية؟<span class="sp"></span><button class="close" data-action="txAccMove" data-id="${esc(id)}" aria-label="رجوع">×</button></h3>
+    <p class="small" style="margin-top:0">في «${esc(a.name)}» ${cands.length === 1 ? 'عملية تشبهها' : cands.length + ' عمليات تشبهها'} (نفس المبلغ وقريبة في التاريخ). هي نفسها؟</p>
+    <div class="kvbox" style="font-size:12.5px"><div class="small muted">اللي تنقلها</div>${txMini(t)}</div>
+    ${cands.map(c => { const x = st.get('transactions', c.id); return x ? `<div class="kvbox" style="margin-top:8px;font-size:12.5px"><div class="small muted">في «${esc(a.name)}»</div>${txMini(x)}<div class="btns" style="margin-top:6px"><button class="btn p" data-action="txAccMoveDo" data-id="${esc(id)}" data-to="${esc(to)}" data-m="${esc(x.id)}">نفس العملية: ادمجها</button></div></div>` : ''; }).join('')}
+    <div class="btns" style="margin-top:12px"><button class="btn" data-action="txAccMoveDo" data-id="${esc(id)}" data-to="${esc(to)}" data-m="">عمليتان منفصلتان: انقلها بس</button></div>`);
+  S.sheetKind = 'accmove';
+}
+async function doTxMove(id, to, mergeWith) {
+  const st = store(), t0 = st.get('transactions', id), from = t0 && st.get('accounts', t0.accountId), fromName = from ? from.name : '';
+  if (to === E.NO_ACC) E.ensureNoAccount(st);
+  const r = E.moveTxAccount(st, id, to, mergeWith ? { mergeWith } : {});
+  if (r.error) return toast(MOVE_ERR[r.error] || 'ما انتقلت', 5000);
+  await persist(mergeWith ? 'تغيير حساب عملية ودمجها' : 'تغيير حساب عملية'); render();
+  const a = st.get('accounts', to), an = a ? a.name : 'الحساب';
+  const msg = r.merged === 'merged' ? `انتقلت واندمجت مع العملية اللي في «${an}»` : r.merged === 'review' ? 'انتقلت، وبينها وبين اللي اخترتها اختلاف (المحل أو التاريخ أو النوع): تنتظر قرارك في «المراجعة» وما تنحسب مرتين' : `انتقلت إلى «${an}»`;
+  toast(msg + (r.removedAccount ? `، وانحذف «${fromName}» لأنه فضى` : ''), 6000);
+  if (r.merged === 'merged' && st.get('transactions', mergeWith)) sheetTx(mergeWith); else if (!r.merged && st.get('transactions', id)) sheetTx(id); else closeSheet();
+}
+// تغيير اختيار حساب رسالة في «الرسائل السابقة»
+// اختيار الحساب يحدد الرسالة بعد (عشان «طبّق على المحدد» يشملها)
+document.addEventListener('change', (ev) => {
+  const el = ev.target; if (!el || !el.dataset || el.dataset.fpacc === undefined || !S.fmtPast) return;
+  const X = S.fmtPast; (X.acc = X.acc || {})[el.dataset.fpacc] = el.value;
+  if (!X.sel.has(el.dataset.fpacc)) { X.sel.add(el.dataset.fpacc); const y = window.scrollY; render(); window.scrollTo(0, y); }
+});
+Object.assign(A, {
+  accOpen: (el) => sheetAccountView(el.dataset.id),
+  accTxs: (el) => { closeSheet(); go('txs', { filters: { kind: 'all', accountId: el.dataset.id, allTime: true } }); },
+  accDelete: async (el) => {
+    const st = store(), id = el.dataset.id, a = st.get('accounts', id); if (!a) return;
+    const u = E.accountUsage(st, id); if (!u.empty) return sheetAccountView(id);
+    if (!await confirmBox('تحذف الحساب؟', `«${a.name}» ما عليه ولا عملية. ينحذف هو وأدوات الدفع اللي تتبعه.${u.deleted ? ` و${u.deleted === 1 ? 'عمليته المحذوفة تنتقل' : 'عملياته المحذوفة تنتقل'} لـ«بدون حساب» (في «المحذوفة»، وتقدر ترجّعها).` : ''}`, 'احذف')) return sheetAccountView(id);
+    const r = E.deleteAccount(st, id, { trash: true }); if (r.error) { toast('ما انحذف', 4000); return sheetAccountView(id); }
+    await persist('حذف حساب'); closeSheet(); render(); toast(`انحذف «${a.name}»`);
+  },
+  txAccMove: (el) => sheetTxAccMove(el.dataset.id),
+  txAccMoveGo: async (el) => {
+    const st = store(), id = el.dataset.id, to = $('mv_acc') ? $('mv_acc').value : ''; if (!to) return toast('اختر الحساب');
+    if (to === E.NO_ACC) return doTxMove(id, to, null);
+    const chk = E.moveTxAccount(st, id, to, { check: true }); if (chk.error) return toast(MOVE_ERR[chk.error] || 'ما انتقلت', 5000);
+    if (chk.candidates.length) return sheetMoveDup(id, to, chk.candidates);
+    return doTxMove(id, to, null);
+  },
+  txAccMoveDo: (el) => doTxMove(el.dataset.id, el.dataset.to, el.dataset.m || null),
+  rvMoveDup: async (el) => {
+    const r = E.resolveMoveDup(store(), el.dataset.id, el.dataset.v, el.dataset.ex || null); if (!r || r.error) return toast('ما تم');
+    await persist(el.dataset.v === 'merge' ? 'نفس العملية: دمج' : 'عمليتان منفصلتان'); render();
+    toast(r.done === 'merged' ? 'اندمجت' : r.done === 'review' ? 'بينهم اختلاف: تنتظر قرارك في «اختلاف بين مصدرين»' : 'خليتها عمليتين');
   },
 });
 
