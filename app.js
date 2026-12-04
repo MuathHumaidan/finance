@@ -1462,6 +1462,7 @@ function vMethods() {
   <h3 id="m-fx">الرسوم الأجنبية</h3><p>في شراء VISA بسعر أصلي بالريال، الفرق بين المخصوم والسعر يُسجَّل رسومًا فقط إذا طابق نسبة رسوم العملة الأجنبية (2% + ضريبتها = 2.3%)، وتقسيمه بين رسوم وضريبة غير معروف. غير ذلك ما يُفصل.</p>
   <h3 id="m-round">التقريب</h3><p>سطر يكرر نص الشراء وينتهي بـ«####» ومبلغه يكمّل الشراء لأقرب ريال. يُربط بالشراء للتفسير فقط. وجهته غير المحددة: ينحسب صرف تحت بند «تقريب (وجهته غير محددة)»؛ إذا حددت حساب ادخار يصير تحويلًا داخليًا وما ينحسب، وإذا جهة خيرية ينحسب تحت «تبرعات».</p>
   <h3 id="m-sms">الرسائل البنكية</h3><ul>
+  <li><b>أقرب صيغة (1.9.1)</b>: الرسالة تمشي لحالها بس إذا طابقت صيغة معتمدة تمامًا: الأرقام تتغير عادي، بس الكلمات الثابتة وعدد الأسطر والبنك لازم نفسها. لو ما طابقت، بطاقتها في «المراجعة» تقولك أقرب صيغة عندك ووش الفرق (مثل «ديسمبر» بدل «نوفمبر»، أو سطر زايد). لو الفرق كلمة أو كلمتين، «حدّث الصيغة» يخلي مكانها يقبل أي كلمة (بنفس عدد الكلمات) والرسائل المنتظرة تنعاد معالجتها. ما يتحدث شي إلا بضغطتك.</li>
   <li><b>اللصق</b>: الرسائل تنفصل بالسطر الفاضي أولًا. إذا ما فيه سطر فاضي، رسالة جديدة تبدأ عند سطر أوله كلمة نوع (شراء، حوالة، سحب، إيداع، سداد…)، وأي جزء ما فيه مبلغ ولا تاريخ ولا وقت يلتصق بالرسالة اللي قبله. إذا الفصل بكلمات البداية أو فيه شك (أكثر من بداية أو تاريخ في رسالة، أو مبالغ كثيرة) يطلب التطبيق تأكيد عدد الرسائل قبل المعالجة.</li>
   <li><b>المسار (1.7.1)</b>: الرسالة (لصق أو من الصندوق) ← تحقق من رقم الطلب محليًا ← رمز تحقق؟ ← هل تطابق صيغة معتمدة؟ ← قراءة بالصيغة ← الحساب والبطاقة ← التاجر أو المستفيد ← القواعد ← المطابقة ← حفظ أو مراجعة.</li>
   <li><b>رسائل الرمز</b>: «رمز تحقق» فقط بعبارات قوية (رمز التحقق، كلمة مرور لمرة واحدة، OTP، verification code، لا تشارك هذا الرمز، login code…): تنحذف تلقائي وما ينحفظ نصها. كلمة مفردة مثل «رمز» ما تكفي: الرسالة المشكوك فيها تروح المراجعة ومعها زر «رسالة رمز (احذف نصها)».</li>
@@ -2009,6 +2010,17 @@ function sheetRoundUp() {
 }
 /* ================= MVP1.1 + 1.1.1: الرسائل، المراجعة، التعديل الجماعي، السجل، الحدود، القواعد ================= */
 const SR = () => window.SmsReader;
+// 1.9.1: «أقرب صيغة»: رسالة ما طابقت، وفيه صيغة عندك تختلف عنها بكلمة أو سطر
+const LINE_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+function nearHint(r) {
+  const st = store(), m = r.messageId && st.get('messages', r.messageId); if (!m || !m.text) return '';
+  let n = null; try { n = E.nearestFormat(st, m.text, m.sender); } catch (e) { console.error(e); }
+  if (!n) return '';
+  const nm = `<b>${esc(n.tpl.name || '')}</b>`;
+  if (n.extraLine) return `<div class="txblock sug nearfmt"><div class="small">أقرب صيغة عندك: ${nm}. الفرق: الرسالة فيها سطر زايد «<bdi>${esc(n.extraLine)}</bdi>». عرّف الصيغة من جديد عشان يدخل.</div></div>`;
+  if (n.parts) return `<div class="txblock sug nearfmt"><div class="small">أقرب صيغة عندك: ${nm}. الفرق: ${n.fixes.map(f => `«<bdi>${esc(f.now)}</bdi>» بدل «<bdi>${esc(f.was)}</bdi>»`).join('، و')}.</div><div class="small muted" style="margin-top:4px">«حدّث الصيغة» يخلي هالمكان يقبل أي كلمة، والرسائل الجاية تمشي لحالها.</div><div class="btns" style="margin-top:6px"><button class="btn p" data-action="fmtNearFix" data-id="${r.id}">حدّث الصيغة</button></div></div>`;
+  return `<div class="txblock sug nearfmt"><div class="small">أقرب صيغة عندك: ${nm}. الفرق في السطر ${n.bad.map(i => LINE_ORD[i] || i + 1).join(' و')}: «<bdi>${esc((n.lines || [])[0] || '')}</bdi>». التغيير أكبر من كلمة، فعرّف الصيغة من جديد.</div></div>`;
+}
 const REVIEW_L = { sms_deleted_again: 'عملية حذفتها قبل', sms_duplicate: 'تكرار محتمل مع عملية موجودة', sms_no_account: 'الحساب غير معروف', sms_unparsed: 'ما قدرت أقرأ الرسالة', sms_unknown: 'رسالة غير معروفة النوع', sms_same_content: 'نفس نص رسالة سابقة', sms_partial: 'عملية ناقصة الحقول', sms_no_date: 'رسالة بدون تاريخ', sms_date_shape: 'ترتيب التاريخ', sms_new_bank: 'بنك جديد: تأكد من القراءة', sms_new_bank_info: 'بنك جديد: رسالة فيها مبلغ', sms_new_shape: 'شكل رسالة جديد', sms_twin: 'تكرار محتمل: رسالتين متشابهتين', move_dup: 'يمكن نفس العملية (بعد تغيير حسابها)' };
 const SHAPE_TITLE = { old: 'تاريخ أقدم من وصول الرسالة', new: 'شكل تاريخ جديد', legacy: 'تاريخ رسائل سابقة', future: 'تاريخ في المستقبل', order_invalid: 'التاريخ ما ينطبق على الترتيب المحفوظ' };
 const MSG_STATUS_L = { sender_ignored: 'من مرسل متجاهل', tx: 'عملية', merged: 'اندمجت', duplicate: 'مكررة', review: 'مراجعة', informational: 'معلومات', discarded: 'رمز تحقق', ignored: 'متجاهلة', manual: 'أدخلت يدويًا', deleted: 'محذوفة' };
@@ -2226,9 +2238,9 @@ function reviewCard(r) {
     }
     case 'sms_new_shape': {
       // 1.7.1: رسالة ما لها صيغة معتمدة. الاقتراح = تخمين، تصححه وتعتمده
-      const g = r.suggest, grp = (r._group || []).length, pend = r.pendingId && st.get('templates', r.pendingId), ids = [r.id].concat(r._group || []).join(',');
-      body = `<div class="small">${g ? `اقتراحي لقراءتها: <b>${esc(FAM_L()[g.family] || g.family || '')}</b>${g.amount != null ? ` · <span class="num">${fmt(g.amount)}</span>` : ''}${g.name ? ` · <bdi>${esc(g.name)}</bdi>` : ''}. إذا هي عملية، عرّف صيغتها (تصحّح الاقتراح وتعتمده) والرسائل الجاية بنفس الشكل تمشي لحالها.` : r.hasAmount ? 'فيها مبلغ بس ما قدرت أقترح لها قراءة. إذا هي عملية عرّف صيغتها، وإلا خلها معلومات.' : 'ما فيها مبلغ. إذا مو مهمة خلها معلومات.'}${grp ? ` <b>ومعها ${cnt(grp, 'msg')} بنفس الشكل</b> تنتظر نفس القرار.` : ''}${pend ? ' شكلها موجود في «الصيغ» ينتظر اعتمادك.' : ''}</div>`;
-      btns = `${pend ? `<button class="btn p" data-action="fmtPendGo" data-id="${pend.id}">افتح الشكل واعتمده</button>` : ''}<button class="btn ${pend ? '' : 'p'}" data-action="teachSms" data-id="${r.id}">عملية: عرّف الصيغة</button>${r.weakOtp ? '' : `<button class="btn" data-action="rvInfoFmt" data-id="${r.id}">معلومات ولا تسألني عن هالشكل</button>`}<button class="btn" data-action="rvInfoOnce" data-ids="${ids}">معلومات هالمرة بس</button>${r.weakOtp ? `<button class="btn r" data-action="rvMsg" data-ids="${ids}" data-v="otp">رسالة رمز (احذف نصها)</button>` : ''}`;
+      const nh = nearHint(r), g = r.suggest, grp = (r._group || []).length, pend = r.pendingId && st.get('templates', r.pendingId), ids = [r.id].concat(r._group || []).join(',');
+      body = `<div class="small">${g ? `اقتراحي لقراءتها: <b>${esc(FAM_L()[g.family] || g.family || '')}</b>${g.amount != null ? ` · <span class="num">${fmt(g.amount)}</span>` : ''}${g.name ? ` · <bdi>${esc(g.name)}</bdi>` : ''}. إذا هي عملية، عرّف صيغتها (تصحّح الاقتراح وتعتمده) والرسائل الجاية بنفس الشكل تمشي لحالها.` : r.hasAmount ? 'فيها مبلغ بس ما قدرت أقترح لها قراءة. إذا هي عملية عرّف صيغتها، وإلا خلها معلومات.' : 'ما فيها مبلغ. إذا مو مهمة خلها معلومات.'}${grp ? ` <b>ومعها ${cnt(grp, 'msg')} بنفس الشكل</b> تنتظر نفس القرار.` : ''}${pend ? ' شكلها موجود في «الصيغ» ينتظر اعتمادك.' : ''}</div>${nh}`;
+      btns = `${pend ? `<button class="btn p" data-action="fmtPendGo" data-id="${pend.id}">افتح الشكل واعتمده</button>` : ''}<button class="btn ${pend || nh.includes('fmtNearFix') ? '' : 'p'}" data-action="teachSms" data-id="${r.id}">عملية: عرّف الصيغة</button>${r.weakOtp ? '' : `<button class="btn" data-action="rvInfoFmt" data-id="${r.id}">معلومات ولا تسألني عن هالشكل</button>`}<button class="btn" data-action="rvInfoOnce" data-ids="${ids}">معلومات هالمرة بس</button>${r.weakOtp ? `<button class="btn r" data-action="rvMsg" data-ids="${ids}" data-v="otp">رسالة رمز (احذف نصها)</button>` : ''}`;
       break;
     }
     case 'sms_unparsed': { const f = r.templateId && st.get('templates', r.templateId);
@@ -3164,6 +3176,12 @@ Object.assign(A, {
     if (L.error) return toast(TEACH_ERR[L.error] || L.error);
     const res = E.saveSmsFormat(st, L.template, { sample: T.text, replaceId: T.formatId || null, name: T.name });
     await finishFormat(res, T.mode === 'edit' ? 'تعديل صيغة رسالة' : 'اعتماد صيغة رسالة', T.back);
+  },
+  fmtNearFix: async (el) => {
+    const st = store(), r = st.get('reviews', el.dataset.id); if (!r) return;
+    let res = null; try { res = E.applyNearestFix(st, r.messageId); } catch (e) { console.error(e); }
+    if (!res || !res.template) return toast('ما قدرت أحدّث الصيغة. عرّفها من «عملية: عرّف الصيغة»', 5000);
+    await finishFormat(res, 'تعديل صيغة رسالة (أقرب صيغة)', null);
   },
   teachSmsCancel: () => { const b = (S.teachSms && S.teachSms.back) || 'reviewc'; S.teachSms = null; goUp(b); },
   // «معلومات ولا تسألني عن هالشكل»: صيغة معلومات، والرسائل اللي تطابقها تنحفظ معلومات بدون سؤال
@@ -6627,6 +6645,9 @@ const FAQ = [
   { id: 'sms-editfmt', t: 'sms', q: 'كيف أعدّل صيغة أو أحذفها؟', k: 'تعديل صيغة حذف صيغة الصيغ غلط القراءة',
     s: ['افتح «المزيد» ← «الصيغ».', 'اضغط الصيغة.', 'اضغط «عدّل» أو «حذف الصيغة».'],
     n: 'الحذف ما يغيّر العمليات المحفوظة، والرسائل الجاية بنفس الشكل ترجع تسألك.', go: 'formats', m: 'm-sms' },
+  { id: 'sms-near', t: 'sms', q: 'رسالة معتادة (مثل الراتب) طلبت تعريف صيغة، ليش؟', k: 'رسالة معتادة راتب شهرية تعريف صيغة ليش ما طابقت اقرب صيغة حدث الصيغة اسم الشهر سطر زايد',
+    p: 'الصيغة تطابق الرسالة تمامًا: الأرقام تتغير عادي، بس لو تغيّرت كلمة ثابتة (مثل اسم الشهر، أو البنك غيّر صياغته) أو زاد سطر، تطلع لك تعرّفها. بطاقتها في «المراجعة» تقولك أقرب صيغة ووش الفرق.',
+    s: ['افتح «المراجعة».', 'في بطاقة الرسالة شوف «أقرب صيغة عندك… الفرق: …».', 'لو الفرق كلمة: اضغط «حدّث الصيغة». لو أكبر: «عملية: عرّف الصيغة».'], go: 'reviewc', m: 'm-sms' },
   { id: 'sms-past', t: 'sms', q: 'عدّلت صيغة، كيف أشوف الرسائل السابقة وأختار اللي تتعدل؟', k: 'رسائل سابقة قديمة تعديل صيغة اختار بيدي حدد الكل طبق على المحدد من الحين وطالع على الكل',
     p: 'بعد التعديل، لو فيه رسائل سابقة قراءتها بتتغير تطلع نافذة «الرسائل السابقة بنفس الشكل» وفيها أربع خيارات: من الحين وطالع، على الكل، من تاريخ محدد، أو «أختار بيدي».',
     s: ['اضغط «عرض الرسائل السابقة».', 'كل رسالة بطاقة: تاريخها وأول سطر، القراءة الحالية، والقراءة بالصيغة المعدلة (واللي بيتغير ملوّن).', 'حدد اللي تبيها تتعدل (أو «حدد الكل» فوق).', 'اضغط «طبّق على المحدد» تحت.'],
