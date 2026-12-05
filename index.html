@@ -438,6 +438,23 @@ body{padding-bottom:calc(170px + var(--safe-b))}
 .linkcard .linkrow{margin:0 -18px;border-top:0}
 .linkcard .linkrow + .linkrow{border-top:1px solid var(--line)}
 .card.linkrow{margin:0 0 var(--gap);border-top:0;padding:16px 18px}
+/* 1.9.7: المبلغ داخل الحلقة ما يلمسها · فلتر الوقت · «الفئات» */
+.ringbox{width:236px;height:236px}
+.ringbox .rin{padding:0 34px}
+.ringbox .big.s{font-size:27px}
+.ringbox .big.xs{font-size:23px}
+#periodBtn .dd{font-size:11px;opacity:.7}
+.catgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:var(--gap)}
+.catcard{background:var(--card);border-radius:22px;padding:14px;box-shadow:var(--shadow);cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
+.catcard .ct{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:6px}
+.catcard .pc{font-size:12.5px;color:var(--ink-3)}
+.catcard .cn{font-weight:700;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.catcard .ca{font-weight:700;font-size:17px}
+.catcard .cb{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0 6px}
+.catcard .cb div{height:100%;border-radius:3px}
+.catcard .cf{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-3)}
+.catcard .cf .go{color:var(--pri-ink);display:flex;align-items:center;font-weight:600}
+.catcard .cf .go svg.i{width:15px;height:15px}
 </style>
 </head>
 <body>
@@ -448,7 +465,7 @@ body{padding-bottom:calc(170px + var(--safe-b))}
   <button data-action="go" data-view="home"><svg viewBox="0 0 24 24"><path d="M4 10.5L12 4l8 6.5V20a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>الرئيسية</span></button>
   <button data-action="go" data-view="txs"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>العمليات</span></button>
   <button data-action="go" data-view="spend"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 16v-5M12 16V8M16 16v-3"/></svg><span>صرفياتك</span></button>
-  <button data-action="go" data-view="accounts"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3 10h18M7 15h3"/></svg><span>الحسابات</span></button>
+  <button data-action="go" data-view="cats"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>الفئات</span></button>
   <button data-action="go" data-view="more"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg><span>أنا</span></button>
 </nav>
 <div id="sheet"></div>
