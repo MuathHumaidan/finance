@@ -478,8 +478,8 @@ function registerSW() {
 }
 
 /* ---------- العرض ---------- */
-const TITLES = { inbox: 'يحتاج منك', uncshops: 'حسب المحل', income: 'الدخل', deleted: 'المحذوفة', categories: 'التصنيفات', reviewc: 'المراجعة', teachsms: 'تعليم صيغة رسالة', messages: 'الرسائل البنكية', audit: 'سجل التعديلات', limits: 'حدود الصرف', rules: 'القواعد', home: 'الرئيسية', spend: 'صرفياتك', txs: 'العمليات', add: 'إضافة واستيراد', accounts: 'الحسابات', more: 'أنا', review: 'مراجعة الاستيراد', teach: 'تعليم كشف جديد', merchants: 'المحلات', beneficiaries: 'المستفيدون', settings: 'الإعدادات', backup: 'استيراد وتصدير الملفات', report: 'التقرير', methods: 'طريقة الحساب', imports: 'سجل الاستيراد' };
-const NAV_OF = { inbox: 'home', alerts: 'home', uncshops: 'txs', income: 'more', deleted: 'txs', categories: 'more', reviewc: 'home', teachsms: 'reviewc', messages: 'more', audit: 'more', limits: 'more', rules: 'more', add: 'home', review: 'more', teach: 'more', imports: 'more', merchants: 'more', beneficiaries: 'accounts', settings: 'more', backup: 'more', report: 'more', methods: 'more' };
+const TITLES = { cats: 'الفئات', inbox: 'يحتاج منك', uncshops: 'حسب المحل', income: 'الدخل', deleted: 'المحذوفة', categories: 'التصنيفات', reviewc: 'المراجعة', teachsms: 'تعليم صيغة رسالة', messages: 'الرسائل البنكية', audit: 'سجل التعديلات', limits: 'حدود الصرف', rules: 'القواعد', home: 'الرئيسية', spend: 'صرفياتك', txs: 'العمليات', add: 'إضافة واستيراد', accounts: 'الحسابات', more: 'أنا', review: 'مراجعة الاستيراد', teach: 'تعليم كشف جديد', merchants: 'المحلات', beneficiaries: 'المستفيدون', settings: 'الإعدادات', backup: 'استيراد وتصدير الملفات', report: 'التقرير', methods: 'طريقة الحساب', imports: 'سجل الاستيراد' };
+const NAV_OF = { accounts: 'more', inbox: 'home', alerts: 'home', uncshops: 'txs', income: 'more', deleted: 'txs', categories: 'more', reviewc: 'home', teachsms: 'reviewc', messages: 'more', audit: 'more', limits: 'more', rules: 'more', add: 'home', review: 'more', teach: 'more', imports: 'more', merchants: 'more', beneficiaries: 'accounts', settings: 'more', backup: 'more', report: 'more', methods: 'more' };
 function render() {
   ensurePeriod();
   const v = S.view;
@@ -492,9 +492,9 @@ function render() {
   $('fab').classList.toggle('hide', ['add', 'review', 'teach', 'imports', 'teachsms', 'fmtpast'].includes(v) || !!S.sel || !!S.gsel);
   const showPeriod = ['txs', 'report'].includes(v);
   const pb = $('periodBtn'); pb.classList.toggle('hide', !showPeriod);
-  if (showPeriod) pb.innerHTML = `${ico('filter')}<span>${(v === 'txs' && S.filters.allTime) ? 'السجل التاريخي' : esc(fperiod(S.period))}</span>`;
+  if (showPeriod) pb.innerHTML = `${ico('cal')}<span>${(v === 'txs' && S.filters.allTime) ? 'كل الوقت' : esc(fperiod(S.period))}</span><span class="dd">▾</span>`; // 1.9.7: تقويم بدل القمع: هذا فلتر الوقت بس، والقمع للفلاتر
   document.querySelectorAll('.nav button').forEach(b => b.classList.toggle('on', b.dataset.view === (NAV_OF[v] || v)));
-  const views = Object.assign({ inbox: vInbox, uncshops: vUncShops, income: vIncome, deleted: vDeleted, categories: vCategories, reviewc: vReviewCenter, teachsms: vTeachSms, messages: vMessages, audit: vAudit, limits: vLimits, rules: vRules, home: vHome, spend: vSpend, txs: vTxs, add: vAdd, accounts: vAccounts, more: vMore, review: vReview, teach: vTeach, merchants: vMerchants, beneficiaries: vBeneficiaries, settings: vSettings, backup: vBackup, report: vReport, methods: vMethods, imports: vImports }, V150);
+  const views = Object.assign({ cats: vCats, inbox: vInbox, uncshops: vUncShops, income: vIncome, deleted: vDeleted, categories: vCategories, reviewc: vReviewCenter, teachsms: vTeachSms, messages: vMessages, audit: vAudit, limits: vLimits, rules: vRules, home: vHome, spend: vSpend, txs: vTxs, add: vAdd, accounts: vAccounts, more: vMore, review: vReview, teach: vTeach, merchants: vMerchants, beneficiaries: vBeneficiaries, settings: vSettings, backup: vBackup, report: vReport, methods: vMethods, imports: vImports }, V150);
   $('main').innerHTML = (views[v] || vHome)();
 }
 // الرجوع: كل انتقال من صفحة لصفحة (أو لفلتر جديد) ينحفظ، وزر الرجوع يرجعك لنفس المكان بنفس الفترة والفلاتر.
@@ -588,7 +588,7 @@ function homeRing(st, cur, R) {
   const ring = `<svg class="ring" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" class="trk"/><circle cx="100" cy="100" r="88" class="val ${over ? 'over' : ''}" stroke-dasharray="${(C * f).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 100 100)"/></svg>`;
   const cmp = !has ? (P && !P.rows.length ? 'المقارنة تطلع بعد أول دورة كاملة' : '') : Math.abs(diff) <= 3 ? 'قريب من معدلك لنفس اليوم' : `${diff < 0 ? 'أقل' : 'أكثر'} من معدلك لنفس اليوم بـ <span class="num">${Math.abs(diff)}٪</span>`;
   const payday = settings().cycleMode === 'calendar' ? 'على نهاية الشهر' : 'على الراتب';
-  return `<div class="ringbox" data-action="go" data-view="spend">${ring}<div class="rin"><div class="hi">صرفت هالدورة</div><div class="big">${money(R.spend)}</div><div class="sub">${fperiod(cur)}</div></div></div>
+  return `<div class="ringbox" data-action="go" data-view="spend">${ring}<div class="rin"><div class="hi">صرفت هالدورة</div><div class="big ${fmt(R.spend).length >= 10 ? 'xs' : fmt(R.spend).length >= 9 ? 's' : ''}">${money(R.spend)}</div><div class="sub">${fperiod(cur)}</div></div></div>
     ${cmp ? (has ? `<button class="pacepill ${over ? 'over' : ''}" data-action="paceInfo">${cmp}</button>` : `<div class="pacepill quiet">${cmp}</div>`) : ''}
     ${open ? `<div class="sub" style="margin-top:8px">باقي ${left === 1 ? 'يوم واحد' : left === 2 ? 'يومين' : `<span class="num">${left}</span> يوم`} ${payday}</div>` : ''}`;
 }
@@ -815,6 +815,28 @@ function cardList(R) {
     if (S.cardOpen === c.key) { const cc = c.cats.filter(x => x.amount > 0.004), cb = cc.reduce((a, x) => a + x.amount, 0); row += `<div class="cardcats"><div class="list">${cc.map(x => { const key = x.categoryId || '__none', cu = catUi(key === '__none' ? null : key); return `<div class="it" data-action="cardCatDrill" data-k="${esc(c.key)}" data-cat="${key}">${icCircle(cu, 's')}<div class="m"><div class="t">${esc(bucketName(x.categoryId))}</div><div class="s"><span class="num">${(cb ? x.amount / cb * 100 : 0).toFixed(1)}%</span> من البطاقة</div></div>${money(x.amount)}</div>`; }).join('')}</div><div class="linkrow" data-action="cardCatDrill" data-k="${esc(c.key)}" data-cat="">${ico('list')}<span>كل عمليات البطاقة في الفترة</span><span class="sp"></span>${ico('chevL', 'chev')}</div></div>`; }
     return row;
   }).join('')}</div>`;
+}
+// 1.9.7: «الفئات»: صرفك لكل تصنيف رئيسي كبطاقات، لأي فترة (أسبوع، دورة، سنة، أو من تاريخ لتاريخ). نفس أرقام «وين راحت الدراهم؟»
+function vCats() {
+  const st = store();
+  if (!st.all('transactions').length) return `<div class="card empty">ما فيه عمليات للحين. <br><button class="btn p" data-action="pickFile">رفع كشف</button></div>`;
+  const p = S.period, pk = p.kind === 'custom' ? 'custom' : pkindOf(p);
+  let h = `<div class="tabs">${['week', 'cycle', 'year'].map(k => `<button class="${pk === k ? 'on' : ''}" data-action="setPKind" data-v="${k}">${k === 'cycle' && settings().cycleMode === 'calendar' ? 'شهري' : PK_L[k]}</button>`).join('')}<button class="${pk === 'custom' ? 'on' : ''}" data-action="pickPeriod">فترة</button></div>`;
+  const R = E.computePeriod(st, p);
+  h += periodBox(p, R.spend, { nav: true });
+  const cats = R.categories.filter(c => c.amount > 0);
+  if (!cats.length) return h + `<div class="card empty">ما فيه صرف في هالفترة.</div>`;
+  const base = cats.reduce((a, c) => a + c.amount, 0), max = cats[0].amount;
+  h += `<div class="catgrid">${cats.map(c => {
+    const key = c.categoryId || '__none', u = catUi(key === '__none' ? null : key), pct = base ? c.amount / base * 100 : 0;
+    return `<div class="catcard" data-action="catDrill" data-cat="${key}">
+      <div class="ct">${icCircle(u, 's')}<span class="pc num">${pct < 1 && pct > 0 ? '&lt;1' : Math.round(pct)}٪</span></div>
+      <div class="cn">${esc(bucketName(c.categoryId))}</div>
+      <div class="ca">${money(c.amount)}</div>
+      <div class="cb"><div style="width:${Math.max(3, c.amount / max * 100)}%;background:${u.color}"></div></div>
+      <div class="cf"><span>${c.count === 1 ? 'عملية وحدة' : cnt(c.count, 'op')}</span><span class="go">التفاصيل ${ico('chevL', 'chev')}</span></div></div>`;
+  }).join('')}</div>`;
+  return h;
 }
 // 1.9.4: التوقع والحدود انتقلت من الرئيسية لهنا، وتطلع بس للدورة الحالية
 const isCurCycle = (st, p) => { const c = E.currentCycle(st); return !!c && pkindOf(p) === 'cycle' && p.start === c.start; };
@@ -1270,6 +1292,7 @@ function vMore() {
     item('stores', 'المتاجر والمنتجات', 'وين أرخص محل لكل منتج', 'store', PAL.aqua),
     item('outside', 'مبالغ ما تنحسب في الصرف', 'اللي ما دخل في رقم الصرف، وليش', 'swap', PAL.gray),
   ]) + sec('بياناتك', [
+    item('accounts', 'الحسابات', 'حساباتك وبطاقاتك وأرصدتها، والبطاقات اللي تسددها', 'card', PAL.blue),
     item('merchants', 'المحلات', 'سمّ المحل وصنّفه مرة، وادمج المكرر', 'store', PAL.blue),
     item('categories', 'التصنيفات', 'الرئيسية والفرعية', 'grid', PAL.blue),
     item('beneficiaries', 'المستفيدون', 'تحويلاتك للأشخاص وحساباتك', 'people', PAL.blue),
@@ -2017,7 +2040,7 @@ function sheetPeriod() {
   const st = store(), cs = E.listCycles(st);
   const cur = S.period;
   openSheet(`<h3>اختيار الفترة<span class="sp"></span><button class="close" data-action="closeSheet">×</button></h3>
-    ${S.view === 'txs' ? `<div class="list"><div class="it" data-action="allTime"><div class="m"><div class="t"><b>السجل التاريخي</b></div><div class="s">كل العمليات من أول تاريخ${S.filters.allTime ? ' · المختارة' : ''}</div></div></div></div>` : ''}
+    ${S.view === 'txs' ? `<div class="list"><div class="it" data-action="allTime"><div class="m"><div class="t"><b>كل الوقت</b></div><div class="s">السجل التاريخي: كل العمليات من أول تاريخ${S.filters.allTime ? ' · المختارة' : ''}</div></div></div></div>` : ''}
     <div class="list">${cs.map((c, i) => `<div class="it" data-action="setPeriod" data-i="${i}"><div class="m"><div class="t">${fperiod(c)}</div><div class="s">${c.kind === 'month' ? 'شهر ميلادي' : c.startsWithSalary ? 'تبدأ براتب' : 'بداية افتراضية (يوم الراتب)'}${c.start === cur.start && c.end === cur.end && !(S.view === 'txs' && S.filters.allTime) ? ' · المختارة' : ''}</div></div></div>`).join('')}</div>
     <h3 style="margin-top:14px">فترة مخصصة</h3><div class="grid2"><div><label class="f">من</label><input type="date" id="p_from" value="${cur.start}"></div><div><label class="f">إلى</label><input type="date" id="p_to" value="${cur.end}"></div></div>
     <button class="btn p" style="margin-top:10px" data-action="setCustomPeriod">تطبيق</button>`);
@@ -6643,7 +6666,7 @@ const FAQ = [
     n: 'التراجع لآخر 30 خطوة، وينمسح لما تسكّر التطبيق. و«سجل التعديلات» (في «أنا») يبقى فيه آخر 2000 تعديل.', go: 'audit', m: 'm-undo' },
   { id: 'start-more', t: 'start', q: 'كيف مرتبة صفحة «أنا»؟', k: 'المزيد انا ترتيب عناوين وين الصفحة ما القى مكان قائمة اقسام',
     p: '(1.9.4) «أنا» مكان «أنا»: نفس الصفحات، تحت أربع مجموعات، وكل وحدة بضغطة:',
-    s: ['<b>تحليلك</b>: التحليل والتخطيط، الدخل، التقرير، المتاجر والمنتجات، مبالغ ما تنحسب في الصرف.', '<b>بياناتك</b>: المحلات، التصنيفات، المستفيدون، الرسائل البنكية، صيغ الرسائل، البنوك، كلمات قراءة الرسائل.', '<b>أدوات</b>: حدود الصرف، القواعد، الفترات، المجموعات.', '<b>التطبيق</b>: استيراد وتصدير الملفات، الإعدادات، المساعدة، طريقة الحساب، سجل التعديلات.', 'المراجعة والتنبيهات صارت في 🔔 أعلى الرئيسية («يحتاج منك»).'],
+    s: ['<b>تحليلك</b>: التحليل والتخطيط، الدخل، التقرير، المتاجر والمنتجات، مبالغ ما تنحسب في الصرف.', '<b>بياناتك</b>: الحسابات (1.9.7: انتقلت من الشريط السفلي)، المحلات، التصنيفات، المستفيدون، الرسائل البنكية، صيغ الرسائل، البنوك، كلمات قراءة الرسائل.', '<b>أدوات</b>: حدود الصرف، القواعد، الفترات، المجموعات.', '<b>التطبيق</b>: استيراد وتصدير الملفات، الإعدادات، المساعدة، طريقة الحساب، سجل التعديلات.', 'المراجعة والتنبيهات صارت في 🔔 أعلى الرئيسية («يحتاج منك»).', '(1.9.7) الشريط السفلي: الرئيسية، العمليات، صرفياتك، الفئات، أنا. «الفئات» = صرفك لكل تصنيف كبطاقات، لأي فترة.'],
     go: 'more', m: 'm-more' },
   { id: 'home-ring', t: 'start', q: 'وش تعني الحلقة في الرئيسية؟ ووين راح التوقع؟', k: 'الحلقة الرئيسية معدل مقارنة اقل اكثر التوقع الالتزامات الجرس يحتاج منك تراجع',
     p: '(1.9.4) الرئيسية تجاوب سؤال واحد: «وين وصلت هالدورة؟»',
